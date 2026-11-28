@@ -186,10 +186,142 @@ void __fastcall movieSetRect(void* display, void*, float nx0, float ny0, float n
     r[3] = ny1 * screenH;
 }
 
+// Schriftgröße: GlobalLanguage::adjustFontSize (0x839000) rechnet floor(pt * xRes / 1024) mit
+// xRes = [GlobalData]+0x2C. Bei 1920x1080 wird die Schrift damit 1,875-fach, die Oberfläche aber nur
+// 1,40625-fach: Text in Feldern und Listen wird abgeschnitten. Die 6 Bytes "fild [eax+2Ch]; sub esp,8"
+// werden ein call auf uiFontWidth, der die Breite des 4:3-Bereichs lädt.
+const char kFontSize[] =
+    "51 A1 ?? ?? ?? ?? DB 40 2C 83 EC 08 D8 0D ?? ?? ?? ?? DB 44 24 10 D8 C9 DD 1C 24 DD D8 FF 15";
+const size_t kFontSizeAt = 6;
+
+float __cdecl fontWidth(const int* globalData) {
+    int w = globalData[0x2C / 4];
+    int h = globalData[0x30 / 4];  // Annahme: yRes direkt hinter xRes (wird beim ersten Aufruf geloggt)
+    static bool logged = false;
+    if (!logged) {
+        core::log::write("Schrift: GlobalData %p, xRes %d, yRes (Annahme +30h) %d", globalData, w, h);
+        logged = true;
+    }
+    if (h > 0 && h <= w && w * 3 > h * 4) {
+        return h * 4.0f / 3.0f;
+    }
+    return static_cast<float>(w);
+}
+
+__declspec(naked) void uiFontWidth() {
+    __asm {
+        push eax                 // GlobalData
+        call fontWidth           // Ergebnis in st(0), wie fild
+        add esp, 4
+        pop edx                  // Rücksprung
+        sub esp, 8               // ersetzter Befehl
+        jmp edx
+    }
+}
+
+// ActionScript-Aufrufe, die eine Bildschirmposition in Bühnenkoordinaten umrechnen (nur * 1/scaleX):
+// MoveToolTip (0x910c70): fld x; ...; fmul [esi]; sub esp,8
+// MoveRegionPopup (0x91b1a0) und MoveRegionConqueredNotice (0x91b3d0): fld x; fmul [edi]; sub esp,8
+// Die 5 Bytes "fmul [reg]; sub esp,8" werden ein call, der vorher den Rand abzieht.
+const char kToolTip[] =
+    "8B 0D ?? ?? ?? ?? 8B 01 83 EC 20 56 57 FF 50 2C D9 44 24 2C 8B 3D ?? ?? ?? ?? 8B F0 D8 0E 83 EC 08";
+const size_t kToolTipAt = 0x1C;
+const char kRegionPopup[] =
+    "8B 0D ?? ?? ?? ?? 8B 11 83 C4 10 FF 52 2C D9 44 24 40 8B F8 D8 0F 83 EC 08 8D 44 24 20";
+const size_t kRegionPopupAt = 0x14;
+
+__declspec(naked) void uiToolTipX() {
+    __asm {
+        fsub dword ptr [g_uiOffset]
+        fmul dword ptr [esi]
+        pop edx
+        sub esp, 8
+        jmp edx
+    }
+}
+
+__declspec(naked) void uiRegionX() {
+    __asm {
+        fsub dword ptr [g_uiOffset]
+        fmul dword ptr [edi]
+        pop edx
+        sub esp, 8
+        jmp edx
+    }
+}
+
+// Fenster der APT-Ebene (0x8703f0): Größe = Bühne * Skala. Mit gleicher Skala wäre es nur 1440 breit
+// (bei 1920x1080), die Bühne reicht aber bis 1680. "fild [esp+0Ch]; mov edi,eax; fmul [edi]" (8 Bytes)
+// wird ein call, der zusätzlich zweimal den Rand addiert: wieder volle Bildbreite.
+const char kLayerWindow[] =
+    "8B 0D ?? ?? ?? ?? 8B 11 83 C4 08 FF 52 28 DB 44 24 0C 8B F8 D8 0F E8 ?? ?? ?? ?? DB 44 24 10 8B D8";
+const size_t kLayerWindowAt = 0x0E;
+
+__declspec(naked) void uiLayerWidth() {
+    __asm {
+        mov edi, eax
+        fild dword ptr [esp + 10h]  // [esp+0Ch] des Originals, der call hat 4 Bytes gepusht
+        fmul dword ptr [edi]
+        fadd dword ptr [g_uiOffset]
+        fadd dword ptr [g_uiOffset]
+        ret
+    }
+}
+
+// Intro-Videos überspringen: zwei Stellen prüfen GlobalData.m_playIntro ([GlobalData]+0xBB6, INI-Feld
+// "PlayIntro") mit "mov al,[ecx+0BB6h]; test al,al; jz ...":
+// - 0x82ed69: EALogoMovie (jz short)
+// - 0x832816: NewLineMovie, IntelLogo, THXLogo, Opening_Game_Cinematic (jz near), Ziel setzt danach
+//   wie nach den Filmen [GlobalData]+0xBB7 = 1.
+// Beide Sprünge werden unbedingt.
+const char kIntroEaLogo[] = "8B 0D ?? ?? ?? ?? 8A 81 B6 0B 00 00 84 C0 74 ?? 6A 08 6A 00";
+const char kIntroMovies[] = "8B 0D ?? ?? ?? ?? 8A 81 B6 0B 00 00 84 C0 0F 84";
+
 bool g_resolutionList = true;
 bool g_horPlus = true;
 bool g_hud = true;
 bool g_videos = true;
+bool g_skipIntro = true;
+
+uint8_t* findOne(const char* text);
+
+void patchIntro() {
+    if (!g_skipIntro) {
+        core::log::write("Intro: per INI an (Videos laufen)");
+        return;
+    }
+    uint8_t* ea = findOne(kIntroEaLogo);
+    uint8_t* movies = findOne(kIntroMovies);
+    if (ea == nullptr || movies == nullptr) {
+        core::log::write("Intro: Stellen nicht eindeutig (EA-Logo %p, Filme %p), nichts geändert", ea, movies);
+        return;
+    }
+    static const uint8_t kJmpShort = 0xEB;
+    static const uint8_t kNopJmpNear[] = {0x90, 0xE9};
+    core::mem::write(ea + 14, &kJmpShort, 1);
+    core::mem::write(movies + 14, kNopJmpNear, 2);  // 0F 84 rel32 -> 90 E9 rel32, gleiches Ende, gleiches Ziel
+    core::log::write("Intro: Videos übersprungen (EA-Logo bei %p, weitere bei %p)", ea + 14, movies + 14);
+}
+
+// Ersetzt an jeder Fundstelle (genau expected Stück) count Bytes ab offset durch call stub + nop.
+bool patchCalls(const char* name, const char* pattern, size_t expected, size_t offset, size_t count,
+                const void* stub) {
+    std::vector<uint8_t*> hits =
+        core::findInModule(GetModuleHandleA(nullptr), core::Pattern(pattern), expected + 1);
+    if (hits.size() != expected) {
+        core::log::write("Oberfläche: %s %u-mal gefunden statt %u, nicht geändert", name,
+                         static_cast<unsigned>(hits.size()), static_cast<unsigned>(expected));
+        return false;
+    }
+    for (uint8_t* hit : hits) {
+        core::mem::hookCall(hit + offset, stub);
+        if (count > 5) {
+            core::mem::nop(hit + offset + 5, count - 5);
+        }
+        core::log::write("Oberfläche: %s bei %p", name, hit + offset);
+    }
+    return true;
+}
 
 void patchVideos() {
     if (!g_videos) {
@@ -292,7 +424,12 @@ void patchUi() {
     g_uiRootOriginal = reinterpret_cast<UiRootFn>(original);
     core::mem::hookCall(mouse + kUiMouseX, reinterpret_cast<const void*>(&uiMouseX));
     core::log::write("Oberfläche: Maus-x bei %p um den Rand verschoben", mouse + kUiMouseX);
-    core::log::write("Oberfläche: Wurzel-Matrix bei %p umgeleitet (Matrix %p, Skalen %p, Bildbreite %p, Kopie %p)",
+    // Folgestellen: jede für sich, fehlt eine, bleibt nur sie wie im Original.
+    patchCalls("Schriftgröße", kFontSize, 1, kFontSizeAt, 6, reinterpret_cast<const void*>(&uiFontWidth));
+    patchCalls("Tooltip-x", kToolTip, 1, kToolTipAt, 5, reinterpret_cast<const void*>(&uiToolTipX));
+    patchCalls("Region-Popup-x", kRegionPopup, 2, kRegionPopupAt, 5, reinterpret_cast<const void*>(&uiRegionX));
+    patchCalls("Ebenen-Fensterbreite", kLayerWindow, 1, kLayerWindowAt, 8,
+               reinterpret_cast<const void*>(&uiLayerWidth));    core::log::write("Oberfläche: Wurzel-Matrix bei %p umgeleitet (Matrix %p, Skalen %p, Bildbreite %p, Kopie %p)",
                      start, g_ui.matrix, g_ui.scale, g_ui.screenWidth, g_ui.copyTx);
 }
 
@@ -337,6 +474,7 @@ void onUnpacked(const char*) {
     patchCamera();
     patchUi();
     patchVideos();
+    patchIntro();
     std::string md5 = core::fileMd5(core::modulePath(nullptr));
     core::log::write("Exe-md5 %s%s", md5.c_str(),
                      md5 == kExpectedMd5 ? " (die Version, für die der Fix gebaut ist)"
@@ -357,8 +495,10 @@ void start() {
     g_horPlus = ini.getBool("Resolution", "HorPlus", true);
     g_hud = ini.getBool("Resolution", "HUD", true);
     g_videos = ini.getBool("Resolution", "Videos", true);
-    core::log::write("Einstellungen: ResolutionList=%d HorPlus=%d HUD=%d Videos=%d (INI %s)", g_resolutionList ? 1 : 0,
-                     g_horPlus ? 1 : 0, g_hud ? 1 : 0, g_videos ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
+    g_skipIntro = ini.getBool("Resolution", "SkipIntro", true);
+    core::log::write("Einstellungen: ResolutionList=%d HorPlus=%d HUD=%d Videos=%d SkipIntro=%d (INI %s)",
+                     g_resolutionList ? 1 : 0, g_horPlus ? 1 : 0, g_hud ? 1 : 0, g_videos ? 1 : 0,
+                     g_skipIntro ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
 
     // Die 4:3-Prüfung selbst ist das Probe-Muster: steht erst nach dem Entpacken im Code.
     if (!core::unpack::whenFound(onUnpacked, kAspectCheck)) {
