@@ -29,7 +29,7 @@ Fremden Code nur lesen, nie übernehmen. Community-Patches dürfen auf usagi, we
 
 ## 3. Exe untersuchen
 
-- Importe: `dumpbin /imports` (aus VS 14.16, `...\MSVC\14.16.27023\bin\Hostx86\x86\dumpbin.exe`). Daraus den Loader-Namen wählen (DLL, die die Exe statisch importiert, wenige Exporte, keine KnownDLL; bisher `dinput8`, `dsound`, `d3d9` in `loader/`). Neuer Name: Ordner in `loader/` mit `proxy_exports.h`, `.def` mit den Ordinalen der XP-DLL aus `.local\xpdlls`.
+- Importe: `dumpbin /imports` (aus VS 14.16, `...\MSVC\14.16.27023\bin\HostX64\x86\dumpbin.exe`, aus PowerShell aufrufen: Git-Bash macht aus `/imports` einen Pfad). Daraus den Loader-Namen wählen (DLL, die die Exe statisch importiert, wenige Exporte, keine KnownDLL; bisher `dinput8`, `dsound`, `d3d9` in `loader/`). Neuer Name: Ordner in `loader/` mit `proxy_exports.h`, `.def` mit den Ordinalen der XP-DLL aus `.local\xpdlls`.
 - Ist `.text` verschlüsselt (WFP-Muster oder generische Muster finden nichts in der Datei: `retool.py find`)? Dann Abbild mit `tools/dumper` ziehen (Paket bauen, auf usagi neben die Exe, Spiel bis ins Menü, `gamefixes-dump` einsammeln, `ProbeUnpack=0` bei SafeDisc).
 
 ## 4. Reverse Engineering

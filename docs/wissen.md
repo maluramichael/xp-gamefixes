@@ -50,4 +50,10 @@ Siehe `games/nfsu/README.md`. Kurz: Frontend läuft im Original fest 800x600, di
 
 ### Die Schlacht um Mittelerde (BFME 1)
 
-Deutsche Retail 1.00 auf usagi (`game.dat` md5 `ac060179d58166169524ba965e421ce1`, 2004-11-14), Liste endet bei 1600x1200, alles gestreckt. Auf vault: offizieller Patch 1.03 deutsch (`patch103.exe` = `LotrBfMe-65539-german.exe`), Community-Patches 1.05/1.06, `_aptpatch.big` (nur `Palantir.apt`, `SpellStore.apt`: geänderte HUD-Oberflächen), `_WSMaps.big`. Sichtung läuft (#3069).
+Deutsche Retail 1.00 auf usagi (`game.dat` md5 `ac060179d58166169524ba965e421ce1`, 2004-11-14), Liste endet bei 1600x1200, alles gestreckt. Sichtung #3069 (28.11.2026):
+
+- `lotrbfme.exe` ist nur der Starter, das Spiel ist `game.dat`. Sie trägt `stxt774`/`stxt371`, also **SafeDisc 2** wie NFSU (nicht SecuROM): `whenFound`, keine kernel32-Hooks. Sie importiert `DINPUT8.DLL`, unser `dinput8`-Loader passt.
+- Offizieller Patch 1.03 deutsch (`patch103.exe` = `LotrBfMe-65539-german.exe`) ist ein RTPatch-Paket, das `game.dat` binär ändert. Letzter offizieller Stand, Basis aller Community-Patches.
+- Community: T3A 1.05/1.06, T3AOnline-AIO, BFME1-HD-Edition sind Inno-Setup-Installer ohne offenen Quellcode (1.05 entfernt laut Changelog die Disc-Prüfung). `_aptpatch.big` (Kwen 2015, nur `Palantir.apt`/`SpellStore.apt`) und `_WSMaps.big` (363 Kartendateien mit 1.06-Balance in den `map.ini`) sind Daten ohne Quelle. bfme-resfix (github.com/jcoester/bfme-resfix, Java, ohne Lizenz) hat offenen Quellcode, liefert aber eine fremde noDVD-`game.dat` als Binärdatei und läuft nicht auf XP.
+- Engine laut Generals-Quelle (an `game.dat` noch nicht geprüft): Moduslisten lassen nur 4:3 durch (Verhältnis 1,332 bis 1,334, `W3DDisplay::getDisplayModeCount/Description`), `Resolution = B H` in `Options.ini` wird ungeprüft übernommen; Kamera hält 50° horizontal (Vert-); WND-Oberfläche wird je Achse gestreckt; Vollbildvideos ebenso. Optionsmenü setzt unbekannte Werte beim Bestätigen auf 800x600 zurück.
+- `Options.ini`: `%APPDATA%\Meine Die Schlacht um Mittelerde-Dateien\`.
