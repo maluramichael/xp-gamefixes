@@ -1,0 +1,13 @@
+build/
+bin/
+obj/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+.vs/
+*.pdb
+*.ilk
+*.obj
+*.zip
+.DS_Store

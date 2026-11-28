@@ -1,0 +1,26 @@
+# XP Gamefixes
+
+Eigenes Fix-Pack für Spiele auf Windows XP SP3 (usagi): ein `.asi`-Plugin pro Spiel, jeder Fix per INI schaltbar, eigener XP-tauglicher ASI-Loader. Vorbild ist ThirteenAGs WidescreenFixesPack (MIT), kein Fork. Design: `docs/specs/2026-11-28-design.md` (zuerst lesen).
+
+## Harte Regeln
+
+- **Nur Windows XP SP3 x86.** Toolset `v141_xp` (MSVC 14.16), C++17, statische Runtime, `/Zc:threadSafeInit-`, `/SUBSYSTEM:WINDOWS,5.01`, `_USING_V110_SDK71_`, Windows SDK 7.1A. Kein anderes Toolset, auch wenn upstream-Code C++20 will: Ersatz schreiben.
+- **Jede gebaute DLL/ASI besteht die Importprüfung** gegen die echten XP-SP3-DLLs (`tools/check-xp-imports.ps1`), bevor sie irgendwohin kopiert wird. Header-Checks reichen nicht (FlsAlloc, InitializeSRWLock, InitializeCriticalSectionEx rutschen durch).
+- **Keine Cracks, kein NoCD, keine geänderten Exes auf der Platte, kein Umgehen von Kopierschutz.** Patches nur im Speicher zur Laufzeit. Viele Ziel-Exes sind mit SafeDisc/SecuROM verschlüsselt: erst patchen, wenn der Schutz entpackt hat.
+- **Jedes Plugin loggt** in eine Datei neben sich, welche Muster gefunden wurden und welche Fixes aktiv sind. Ohne Log ist ein Fehlschlag auf usagi nicht zu unterscheiden von "Muster nicht gefunden".
+- Übernommener oder angelehnter Fremdcode (WFP, injector, Ultimate ASI Loader, alle MIT): Herkunft und Lizenz in `THIRD_PARTY.md`.
+
+## Rechner
+
+- **Gebaut wird auf beast** (pc-michael, 192.168.2.10, Repo unter `D:\development\projects\games\xp-gamefixes`). VS 2022 Community mit MSVC 14.16 und MSBuild-Toolset `v141_xp`, SDK 7.1A. Vorlage für Build- und Prüfskripte: `D:\development\projects\generals-netfix\scripts\build-xp.ps1` und `check-xp-imports.ps1` (XP-DLLs von der XP-CD, siehe dort).
+- **Getestet wird auf usagi** (XP, 192.168.2.20), nur vom Mac aus mit xpctl (`~/development/projects/xpctl/client/xpctl.py`). beast kann usagi nicht steuern. Test-Karten tragen den Tag `mac`, Build-Karten `windows`.
+- WFP-Referenz (nur lesen): `D:\development\projects\_extern\WidescreenFixesPack` (blobless Klon). Letzter Stand der alten Widescreen-Fixes vor der FusionFix-Umstellung: Historie von `source/<Spiel>.WidescreenFix/` bis 02.11.2026.
+- System-Git auf beast hat `core.autocrlf=true`, `.gitattributes` regelt die Zeilenenden.
+
+## Auslieferung
+
+Push ist nicht Auslieferung. Ein Spiel gilt als ausgeliefert, wenn das ZIP (Loader + Plugin + INI + `LIESMICH.txt` mit Commit, Ziel-Exe-md5, Datum) unter `vault:/tank/games/pc/<Spiel-Ordner>/Gamefixes/` liegt (`ssh root@vault` geht von beast, Eigentümer `root:data`, Ordner `2775`, Dateien `664`). Installiert und getestet wird danach auf usagi per Mac-Karte.
+
+## Git
+
+Basisbranch `master`, direkt darauf arbeiten, nur eigene Dateien per Pfad committen, nie force-push. Remote: GitHub `maluramichael/xp-gamefixes` (privat).
