@@ -26,9 +26,16 @@ Patches in `.text` (Konstanten, Sprung in einen Stub) duldet SafeDisc.
 
 ### Auflösung
 
-`0x4086b0` setzt die Bildgröße: Breite als Argument auf dem Stack, Höhe in `esi`, beides landet in den Present-Parametern von Direct3D (`0x71a96c`) und in den globalen Bildschirmmaßen (`0x701034`). Alle sieben Aufrufer übergeben Konstanten: die fünf Menüauflösungen der Sprungtabelle in `0x408760` (640x480 bis 1280x1024) und zweimal 800x600. Dazu kommt die Vorgabe 800x600 vor der Sprungtabelle.
+`0x4086b0` setzt die Bildgröße: Breite als Argument auf dem Stack, Höhe in `esi`, beides landet in den Present-Parametern von Direct3D (`0x71a96c`/`0x71a970`) und in den globalen Bildschirmmaßen (`0x701034`/`0x701038`, in Mod-Projekten `ResX`/`ResY` genannt). Die Aufrufer übergeben Konstanten:
 
-Das Plugin findet die Funktion über ihren Anfang `53 8B 5C 24 08 57 33 C0 B9 0E 00 00 00 BF`, sucht alle `call` darauf und liest in den 24 Bytes davor `mov esi, Höhe` und `mov eax`/`push Breite`. Nur wenn genau die acht bekannten Auflösungen gefunden werden, schreibt es die Wunschgröße hinein. Egal was im Menü gewählt ist, das Spiel läuft dann in dieser Größe.
+- **Frontend:** Zwei feste Aufrufe mit 800x600 (`0x408a24`, `0x4494c4`, Muster `68 20 03 00 00 BE 58 02 00 00`). Menüs laufen im Original immer in 800x600.
+- **Rennen:** Die Liste in Optionen/Grafik. `0x408760` wählt per Index (`0x700e70`) aus fünf Auflösungen, 640x480 bis 1280x1024. Die Liste gilt nur fürs Rennen.
+
+Das Plugin setzt das Frontend auf die Wunschgröße (Standard: Desktop beim Start). Den fünften Listenpunkt (1280x1024, Muster `BE 00 04 00 00 B8 00 05 00 00 50 E8`) macht es zur Wunschgröße. Die anderen vier bleiben original.
+
+Den Text der Listenpunkte liefert nicht die Exe, sondern das Frontend-Paket: fünf Textobjekte, von denen `0x4151c0` das gewählte einblendet. Bei `0x4f27bf` übergibt das Spiel jeden Menütext an die Schriftfunktion `0x4f48b0` (Muster `52 8B C3 8D 4C 24 ? E8 ? ? ? ? 5F 5E 8B E5 5D C2 04 00`). Der Aufruf geht über eine Hülle, die den Text "1280 x 1024" gegen die neue Größe tauscht, also etwa "1920 x 1080".
+
+Ein Thread liest alle 50 ms die Present-Parameter. Ändert sich die Bildgröße, stellt er Sichtfeld, HUD, Maus und Menürand neu ein. Bei 4:3 oder schmaler setzt er die Originalwerte, ein 4:3-Rennen sieht also aus wie ohne Plugin.
 
 ### Sichtfeld (Hor+)
 
@@ -57,10 +64,10 @@ Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand, etwa h
 
 ## Grenzen
 
-- Das Menü zeigt weiter die alten Auflösungen (640x480 bis 1280x1024). Gerendert wird immer in der INI-Größe.
+- Die Liste hat weiter fünf Punkte. Der fünfte wird zur Wunschgröße, 1280x1024 gibt es dann nicht mehr.
 - Das HUD steht mittig im 4:3-Bereich, nicht an den Bildrändern.
 - Mit `ClipMenu=1` endet auch das Abdunkeln hinter Dialogen an der 4:3-Kante. Mit `ClipMenu=0` sieht man stattdessen, was das Spiel neben der Leinwand parkt.
-- Bei 4:3 oder schmaler setzt das Plugin nur die Auflösung.
+- Bei 4:3 oder schmaler bleiben Sichtfeld, HUD und Menürand wie im Original.
 - Die Maus im Menü ist umgestellt, aber noch nicht von Hand ausprobiert.
 
 ## Einstellungen (`nfsu.ini`)
@@ -68,7 +75,7 @@ Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand, etwa h
 | Schlüssel | Standard | |
 |---|---|---|
 | `Enabled` | 1 | 0 = Plugin tut nichts |
-| `Width`, `Height` | 0 | Bildgröße, 0 = Desktop |
+| `Width`, `Height` | 0 | Größe fürs Frontend und für den fünften Listenpunkt, 0 = Desktop beim Start |
 | `FOV` | 1 | Hor+ |
 | `HUD` | 1 | Leinwand unverzerrt in der Mitte |
 | `ClipMenu` | 1 | Frontend auf den 4:3-Bereich begrenzen (nur mit `HUD=1`) |

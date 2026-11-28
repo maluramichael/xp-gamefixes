@@ -8,7 +8,9 @@
 #include <windows.h>
 #include <d3d9.h>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <vector>
 
 namespace nfsu {
@@ -33,6 +35,11 @@ T read(const uint8_t* p) {
     return value;
 }
 
+template <class T>
+T* pointerAt(const uint8_t* p) {
+    return reinterpret_cast<T*>(static_cast<uintptr_t>(read<uint32_t>(p)));
+}
+
 unsigned addr(const void* p) {
     return static_cast<unsigned>(reinterpret_cast<uintptr_t>(p));
 }
@@ -43,108 +50,111 @@ struct Step {
     bool done;
 };
 
-// Werte, auf die der umgebaute Code zeigt (müssen leben, solange das Spiel läuft).
+// --- Zustand, den setAspect bei jedem Wechsel der Bildgröße neu setzt ---------------------------------
 float g_one = 1.0f;
 float g_projectionVertical = 1.0f;    // Höhe/Breite des Bildes mal diesem Wert ergibt das 4:3-Verhältnis 0,75
 float g_projectionHorizontal = 1.0f;  // (4/3) / Seitenverhältnis
 float g_projectionM00 = 1.0f;         // je Ansicht vom Stub gesetzt, ersetzt die 1.0 vor 1/tan(h)
 float g_canvasCenter = 320.0f;        // Mitte der 640x480-Leinwand in Leinwand-Einheiten
-bool g_lastTry = false;               // letzter Versuch: auch mit unvollständigen Treffern patchen
 
-float aspect(const WidescreenSettings& s) {
-    return static_cast<float>(s.width) / static_cast<float>(s.height);
-}
+int* g_presentWidth = nullptr;  // Present-Parameter des Spiels: die echte Bildgröße
+int* g_presentHeight = nullptr;
+
+bool g_hudInstalled = false;
+float* g_hudScale = nullptr;
+float* g_hudCenter = nullptr;
+std::vector<float*> g_feCenters;
+float* g_mirrorX[4] = {};
+float g_mirrorOriginal[4] = {};
+std::vector<int32_t*> g_mouseOffsets;
+
+bool g_clipWanted = false;
+bool g_clipActive = false;  // nur bei breitem Bild
+IDirect3DDevice9** g_device = nullptr;
+void* g_feRender = nullptr;
+RECT g_clipRect = {};
+RECT g_savedRect = {};
+DWORD g_savedScissor = FALSE;
+
+void* g_fontRender = nullptr;
+wchar_t g_label[32] = L"";
+const wchar_t kReplacedLabel[] = L"1280 x 1024";
+
+bool g_lastTry = false;  // letzter Versuch: auch mit unvollständigen Treffern patchen
 
 // --- Auflösung -------------------------------------------------------------------------------------
-// 0x4086b0 (1.4) setzt die Bildgröße: Breite als Argument, Höhe in esi. Alle Aufrufer übergeben Konstanten
-// (die fünf Menüauflösungen und zweimal 800x600). Jede dieser Konstanten wird auf die Wunschgröße gesetzt.
+// 0x408760 wählt per Index eine von fünf Auflösungen und ruft damit 0x4086b0 auf, das die
+// Present-Parameter setzt. Der fünfte Eintrag (1280x1024, auf einem Breitbild-Monitor nutzlos) bekommt die
+// Wunschgröße (Standard: Desktop). Die anderen vier bleiben wie im Original.
+// Der Menütext der Einträge kommt aus den Frontend-Paketen, nicht aus der Exe. Bei 0x4f27bf übergibt das
+// Spiel jeden Text an die Schriftfunktion 0x4f48b0; der Aufruf geht über fontRenderLabel, die
+// "1280 x 1024" gegen die neue Größe tauscht.
+void __stdcall swapLabel(const wchar_t** text) {
+    if (*text != nullptr && std::wcscmp(*text, kReplacedLabel) == 0) {
+        *text = g_label;
+    }
+}
+
+__declspec(naked) void fontRenderLabel() {
+    __asm {
+        pushad
+        lea eax, [esp + 40]  // 32 Bytes pushad, Rücksprung, erstes Argument: dahinter der Text
+        push eax
+        call swapLabel
+        popad
+        jmp dword ptr [g_fontRender]
+    }
+}
+
 bool applyResolution(const WidescreenSettings& s) {
-    uint8_t* setRes = findUnique("53 8B 5C 24 08 57 33 C0 B9 0E 00 00 00 BF");
-    uint8_t* fallback = findUnique("83 F9 04 56 B8 ? ? ? ? BE ? ? ? ? 77");
-    if (setRes == nullptr || fallback == nullptr) {
+    uint8_t* slot = findUnique("BE 00 04 00 00 B8 00 05 00 00 50 E8");
+    uint8_t* stores = findUnique("89 1D ? ? ? ? 89 1D ? ? ? ? 89 35 ? ? ? ? 89 0D");
+    uint8_t* textCall = findUnique("52 8B C3 8D 4C 24 ? E8 ? ? ? ? 5F 5E 8B E5 5D C2 04 00");
+    // Frontend: zwei feste Aufrufe mit 800x600 (push 800, mov esi 600), die Liste gilt nur fürs Rennen.
+    auto frontend = findAll("68 20 03 00 00 BE 58 02 00 00");
+    if (slot == nullptr || stores == nullptr || textCall == nullptr || frontend.size() != 2) {
         return false;
     }
-    core::Range code = core::codeSection(GetModuleHandleA(nullptr));
+    for (uint8_t* p : frontend) {
+        core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(p + 1), s.width);
+        core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(p + 6), s.height);
+    }
+    g_presentWidth = pointerAt<int>(stores + 2);
+    g_presentHeight = pointerAt<int>(stores + 14);
 
-    struct Pair {
-        uint8_t* width;
-        uint8_t* height;
-    };
-    std::vector<Pair> pairs;
-    pairs.push_back({fallback + 5, fallback + 10});  // Vorgabe 800x600 bei ungültigem Index
+    core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(slot + 1), s.height);
+    core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(slot + 6), s.width);
 
-    // Aufrufe von setRes: davor (höchstens 24 Bytes) stehen mov esi, Höhe und mov eax/push, Breite.
-    for (uint8_t* p = code.begin + 24; p + 5 <= code.begin + code.size; ++p) {
-        if (p[0] != 0xE8 || core::mem::branchTarget(p) != setRes) {
-            continue;
-        }
-        Pair pair = {nullptr, nullptr};
-        for (uint8_t* q = p - 5; q >= p - 24; --q) {
-            int32_t value = read<int32_t>(q + 1);
-            bool plausible = value >= 320 && value <= 4096;
-            if (pair.height == nullptr && q[0] == 0xBE && plausible) {
-                pair.height = q + 1;
-            } else if (pair.width == nullptr && (q[0] == 0xB8 || q[0] == 0x68) && plausible) {
-                pair.width = q + 1;
-            }
-        }
-        if (pair.width == nullptr || pair.height == nullptr) {
-            core::log::write("Auflösung: Aufruf bei %08X ohne erkennbare Konstanten, übersprungen", addr(p));
-            continue;
-        }
-        pairs.push_back(pair);
-    }
-    // Nur die Auflösungen, die das Spiel kennt: sonst wurde etwas anderes als Konstante gelesen.
-    auto known = [](int32_t w, int32_t h) {
-        return (w == 640 && h == 480) || (w == 800 && h == 600) || (w == 1024 && h == 768) ||
-               (w == 1280 && h == 960) || (w == 1280 && h == 1024);
-    };
-    bool allKnown = true;
-    for (const Pair& pair : pairs) {
-        allKnown = allKnown && known(read<int32_t>(pair.width), read<int32_t>(pair.height));
-    }
-    if (!allKnown || pairs.size() > 8) {
-        core::log::write("Auflösung: unbekannte Werte oder %u Stellen, Exe passt nicht, nichts geändert",
-                         static_cast<unsigned>(pairs.size()));
-        return true;  // nicht erneut versuchen
-    }
-    if (pairs.size() < 8 && !g_lastTry) {
-        return false;  // Teile des Codes sind noch verschlüsselt: später noch einmal
-    }
-    char before[256] = {};
-    size_t used = 0;
-    for (const Pair& pair : pairs) {
-        used += _snprintf(before + used, sizeof(before) - used, "%s%dx%d", used ? " " : "", read<int32_t>(pair.width),
-                          read<int32_t>(pair.height));
-        core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(pair.width), s.width);
-        core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(pair.height), s.height);
-    }
-    core::log::write("Auflösung: %u von 8 Stellen auf %dx%d gesetzt (vorher %s), Funktion bei %08X",
-                     static_cast<unsigned>(pairs.size()), s.width, s.height, before, addr(setRes));
+    _snwprintf(g_label, sizeof(g_label) / sizeof(g_label[0]) - 1, L"%d x %d", s.width, s.height);
+    textCall += 7;
+    g_fontRender = core::mem::branchTarget(textCall);
+    core::mem::hookCall(textCall, reinterpret_cast<void*>(&fontRenderLabel));
+
+    core::log::write("Auflösung: Frontend (%08X, %08X) und fünfter Listenpunkt fürs Rennen (1280x1024, bei %08X) "
+                     "werden %dx%d, Text \"%ls\" über Hülle bei %08X; Bildgröße wird an %08X/%08X beobachtet",
+                     addr(frontend[0]), addr(frontend[1]), addr(slot), s.width, s.height, g_label, addr(textCall),
+                     addr(g_presentWidth), addr(g_presentHeight));
     return true;
 }
 
 // --- Sichtfeld (Hor+) -----------------------------------------------------------------------------
 // Die Projektion (0x40ddd2) rechnet den vertikalen Halbwinkel als horizontalen mal Höhe/Breite des
 // Viewports: bei 16:9 schrumpft das Bild oben und unten (Vert-). Ein Stub ersetzt die drei Befehle dort:
-// Für die Ansichten 1 und 4 (die Spieleransichten auf dem Bildschirm) wird das Verhältnis auf das von 4:3
-// gebracht und der Zähler vor 1/tan(horizontal) auf (4/3)/Seitenverhältnis gesetzt. Andere Ansichten
-// (Spiegel, Reflexionen) bleiben unverändert.
-bool applyFov(const WidescreenSettings& s) {
+// Für die Ansichten 1 und 4 (die Spieleransichten auf dem Bildschirm) multipliziert er das Verhältnis mit
+// g_projectionVertical und setzt den Zähler vor 1/tan(horizontal) auf g_projectionHorizontal. Bei 4:3 sind
+// beide 1.0, dann rechnet das Spiel wie im Original. Andere Ansichten (Spiegel, Reflexionen) bleiben bei 1.0.
+bool applyFov(const WidescreenSettings&) {
     uint8_t* site = findUnique("8B 45 58 DB 40 18 C7 44 24 20 00 00 80 3F DA 70 14 8B 45 04 83 F8 01");
     uint8_t* m00 = findUnique("D8 3D ? ? ? ? D9 1F E8");
     if (site == nullptr || m00 == nullptr) {
         return false;
     }
     site += 3;  // fild dword [eax+18h]
-    auto* constant = reinterpret_cast<const float*>(static_cast<uintptr_t>(read<uint32_t>(m00 + 2)));
+    const float* constant = pointerAt<float>(m00 + 2);
     if (*constant != 1.0f) {
         core::log::write("Sichtfeld: Konstante bei %08X ist %f statt 1.0, nichts geändert", addr(constant), *constant);
         return true;
     }
-
-    g_projectionVertical = 0.75f * aspect(s);
-    g_projectionHorizontal = (4.0f / 3.0f) / aspect(s);
 
     auto* stub = static_cast<uint8_t*>(VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     if (stub == nullptr) {
@@ -188,8 +198,7 @@ bool applyFov(const WidescreenSettings& s) {
     int32_t rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(stub) - (reinterpret_cast<uintptr_t>(site) + 5));
     std::memcpy(jump + 1, &rel, 4);
     core::mem::write(site, jump, sizeof(jump));
-    core::log::write("Sichtfeld: Hor+ bei %08X (Stub %08X), m00 bei %08X, vertikal x%.4f, horizontal x%.4f", addr(site),
-                     addr(stub), addr(m00), g_projectionVertical, g_projectionHorizontal);
+    core::log::write("Sichtfeld: Hor+-Stub %08X an %08X, m00 bei %08X", addr(stub), addr(site), addr(m00));
     return true;
 }
 
@@ -197,8 +206,9 @@ bool applyFov(const WidescreenSettings& s) {
 // Menü und HUD sind auf eine 640x480-Leinwand gezeichnet, 0x40bef1 rechnet x * (2/640) - 1 in den
 // Bildschirmraum. Mit Skalierung 1/Mitte und Mitte 240 * Seitenverhältnis steht die Leinwand unverzerrt in
 // der Mitte, links und rechts bleibt Rand. Vollbild-Videos sind Objekte dieser Leinwand und laufen so 4:3.
+// Hier werden nur die Stellen gesucht; die Werte setzt setAspect.
 BOOL WINAPI canvasClientRect(HWND, LPRECT rect) {
-    // Begrenzung der Mausposition: in Leinwand-Einheiten statt Fensterpixeln, passend zur neuen Mitte
+    // Begrenzung der Mausposition: in Leinwand-Einheiten statt Fensterpixeln, passend zur Mitte
     rect->left = 0;
     rect->top = 0;
     rect->right = static_cast<LONG>(std::lround(2.0f * g_canvasCenter));
@@ -206,7 +216,7 @@ BOOL WINAPI canvasClientRect(HWND, LPRECT rect) {
     return TRUE;
 }
 
-bool applyHud(const WidescreenSettings& s) {
+bool applyHud(const WidescreenSettings&) {
     uint8_t* scaleSite = findUnique("D9 40 10 8A B0 83 00 00 00 D8 0D");
     uint8_t* centerSite = findUnique("D9 45 FC D8 1D ? ? ? ? DF E0 F6 C4 41 75 0F");
     uint8_t* mirror = findUnique("C7 44 24 ? 00 00 DC 43 C7 44 24 ? 00 00 70 41 C7 44 24 ? 00 00 48 43");
@@ -218,41 +228,31 @@ bool applyHud(const WidescreenSettings& s) {
         clampSite == nullptr || feCenter4.size() != 4 || feCenter2.size() != 2) {
         return false;
     }
-    auto* scale = reinterpret_cast<float*>(static_cast<uintptr_t>(read<uint32_t>(scaleSite + 11)));
-    auto* center = reinterpret_cast<float*>(static_cast<uintptr_t>(read<uint32_t>(centerSite + 5)));
+    float* scale = pointerAt<float>(scaleSite + 11);
+    float* center = pointerAt<float>(centerSite + 5);
     if (*scale != 0.003125f || *center != 320.0f) {
         core::log::write("HUD: Konstanten unerwartet (Skalierung %f, Mitte %f), nichts geändert", *scale, *center);
         return true;
     }
-
-    g_canvasCenter = 240.0f * aspect(s);
-    float shift = g_canvasCenter - 320.0f;
-
-    core::mem::put<float>(reinterpret_cast<uintptr_t>(scale), 1.0f / g_canvasCenter);
-    core::mem::put<float>(reinterpret_cast<uintptr_t>(center), g_canvasCenter);
-    unsigned fe = 0;
+    g_hudScale = scale;
+    g_hudCenter = center;
     for (uint8_t* p : feCenter4) {
-        fe += core::mem::put<float>(reinterpret_cast<uintptr_t>(p + 7), g_canvasCenter) ? 1 : 0;
+        g_feCenters.push_back(reinterpret_cast<float*>(p + 7));
     }
     for (uint8_t* p : feCenter2) {
-        fe += core::mem::put<float>(reinterpret_cast<uintptr_t>(p + 4), g_canvasCenter) ? 1 : 0;
+        g_feCenters.push_back(reinterpret_cast<float*>(p + 4));
     }
 
-    // Rückspiegel: Viereck x 200..440, mitverschieben
+    // Rückspiegel: Viereck x 200..440, wird um (Mitte - 320) verschoben
     const size_t mirrorX[] = {4, 20, 42, 64};
-    unsigned mirrors = 0;
-    for (size_t offset : mirrorX) {
-        float x = read<float>(mirror + offset);
-        if (x == 200.0f || x == 440.0f) {
-            mirrors += core::mem::put<float>(reinterpret_cast<uintptr_t>(mirror + offset), x + shift) ? 1 : 0;
-        }
+    for (size_t i = 0; i < 4; ++i) {
+        g_mirrorX[i] = reinterpret_cast<float*>(mirror + mirrorX[i]);
+        g_mirrorOriginal[i] = *g_mirrorX[i];
     }
 
-    // Maus: überall, wo kurz nach dem Lesen der Maus-X-Position 320 abgezogen wird, die neue Mitte abziehen.
+    // Maus: überall, wo kurz nach dem Lesen der Maus-X-Position 320 abgezogen wird.
     uint32_t mouseX = read<uint32_t>(mouseSite + 1);
-    int32_t minusCenter = -static_cast<int32_t>(std::lround(g_canvasCenter));
     core::Range code = core::codeSection(GetModuleHandleA(nullptr));
-    unsigned cursor = 0;
     for (uint8_t* p = code.begin + 24; p + 6 <= code.begin + code.size; ++p) {
         size_t immediate = 0;
         if (p[0] == 0x81 && p[1] == 0xC2 && read<int32_t>(p + 2) == -320) {  // add edx, -320
@@ -265,15 +265,11 @@ bool applyHud(const WidescreenSettings& s) {
         if (immediate == 0) {
             continue;
         }
-        bool afterMouse = false;
         for (uint8_t* q = p - 24; q + 4 <= p; ++q) {
             if (read<uint32_t>(q) == mouseX) {
-                afterMouse = true;
+                g_mouseOffsets.push_back(reinterpret_cast<int32_t*>(p + immediate));
                 break;
             }
-        }
-        if (afterMouse) {
-            cursor += core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(p + immediate), minusCenter) ? 1 : 0;
         }
     }
 
@@ -284,27 +280,22 @@ bool applyHud(const WidescreenSettings& s) {
     std::memcpy(patch + 1, &rel, 4);
     core::mem::write(call, patch, sizeof(patch));
 
-    core::log::write("HUD: Leinwand-Mitte %.2f, Skalierung %f (bei %08X/%08X), %u Frontend-Mitten, %u Spiegel-X, "
-                     "%u Maus-Stellen (Maus-X bei %08X, erwartet 30), Mausbegrenzung bei %08X",
-                     g_canvasCenter, 1.0f / g_canvasCenter, addr(scale), addr(center), fe, mirrors, cursor, mouseX,
-                     addr(call));
+    g_hudInstalled = true;
+    core::log::write("HUD: Skalierung %08X, Mitte %08X, %u Frontend-Mitten, Spiegel %08X, %u Maus-Stellen (Maus-X "
+                     "%08X, erwartet 30), Mausbegrenzung %08X",
+                     addr(scale), addr(center), static_cast<unsigned>(g_feCenters.size()), addr(mirror),
+                     static_cast<unsigned>(g_mouseOffsets.size()), mouseX, addr(call));
     return true;
 }
 
 // --- Menürand ------------------------------------------------------------------------------------
 // Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand (hereingleitende Texte, Marken).
 // Bei 4:3 endet dort der Bildschirm, mit der mittigen Leinwand werden sie im Rand sichtbar. Der Aufruf des
-// Frontend-Renderers (0x409ea5, call 0x4f0390, Argument in eax) geht deshalb über eine Hülle, die vorher ein
-// Scissor-Rechteck auf den 4:3-Bereich setzt. Der 3D-Hintergrund an den Seiten bleibt.
-IDirect3DDevice9** g_device = nullptr;
-void* g_feRender = nullptr;
-RECT g_clipRect = {};
-RECT g_savedRect = {};
-DWORD g_savedScissor = FALSE;
-
+// Frontend-Renderers (0x409ea5, call 0x4f0390, Argument in eax) geht deshalb über eine Hülle, die bei
+// breitem Bild vorher ein Scissor-Rechteck auf den 4:3-Bereich setzt. Der 3D-Hintergrund bleibt.
 void __stdcall clipOn() {
     IDirect3DDevice9* device = *g_device;
-    if (device == nullptr) {
+    if (device == nullptr || !g_clipActive) {
         return;
     }
     device->GetRenderState(D3DRS_SCISSORTESTENABLE, &g_savedScissor);
@@ -315,7 +306,7 @@ void __stdcall clipOn() {
 
 void __stdcall clipOff() {
     IDirect3DDevice9* device = *g_device;
-    if (device == nullptr) {
+    if (device == nullptr || !g_clipActive) {
         return;
     }
     device->SetScissorRect(&g_savedRect);
@@ -336,20 +327,19 @@ __declspec(naked) void feRenderClipped() {
     }
 }
 
-bool applyClip(const WidescreenSettings& s) {
+bool applyClip(const WidescreenSettings&) {
     uint8_t* callSite = findUnique("C6 06 01 E8 ? ? ? ? C6 06 00 A1");
     uint8_t* deviceSite = findUnique("A1 ? ? ? ? 8B 08 83 C4 04 57 6A 0E 50 FF 91 E4 00 00 00");
     if (callSite == nullptr || deviceSite == nullptr) {
         return false;
     }
     callSite += 3;
-    g_device = reinterpret_cast<IDirect3DDevice9**>(static_cast<uintptr_t>(read<uint32_t>(deviceSite + 1)));
+    g_device = pointerAt<IDirect3DDevice9*>(deviceSite + 1);
     g_feRender = core::mem::branchTarget(callSite);
-    LONG margin = static_cast<LONG>(std::lround((s.width - s.height * 4.0f / 3.0f) / 2.0f));
-    g_clipRect = {margin, 0, s.width - margin, s.height};
     core::mem::hookCall(callSite, reinterpret_cast<void*>(&feRenderClipped));
-    core::log::write("Menürand: Frontend-Renderer %08X über Hülle bei %08X, sichtbar x %ld bis %ld, Device-Zeiger %08X",
-                     addr(g_feRender), addr(callSite), g_clipRect.left, g_clipRect.right, addr(g_device));
+    g_clipWanted = true;
+    core::log::write("Menürand: Frontend-Renderer %08X über Hülle bei %08X, Device-Zeiger %08X", addr(g_feRender),
+                     addr(callSite), addr(g_device));
     return true;
 }
 
@@ -387,6 +377,50 @@ void logMissing() {
             core::log::write("%s: Muster nicht gefunden, Stelle NICHT gepatcht", step.name);
         }
     }
+}
+
+bool currentSize(int& width, int& height) {
+    if (g_presentWidth == nullptr || g_presentHeight == nullptr) {
+        return false;
+    }
+    width = *g_presentWidth;
+    height = *g_presentHeight;
+    return width > 0 && height > 0;
+}
+
+void setAspect(int width, int height) {
+    float r = static_cast<float>(width) / static_cast<float>(height);
+    bool wide = r > 4.0f / 3.0f + 0.01f;
+
+    // Sichtfeld: bei 4:3 oder schmaler 1.0, dann rechnet das Spiel wie im Original
+    g_projectionVertical = wide ? 0.75f * r : 1.0f;
+    g_projectionHorizontal = wide ? (4.0f / 3.0f) / r : 1.0f;
+
+    if (g_hudInstalled) {
+        g_canvasCenter = wide ? 240.0f * r : 320.0f;
+        float shift = g_canvasCenter - 320.0f;
+        core::mem::put<float>(reinterpret_cast<uintptr_t>(g_hudScale), 1.0f / g_canvasCenter);
+        core::mem::put<float>(reinterpret_cast<uintptr_t>(g_hudCenter), g_canvasCenter);
+        for (float* p : g_feCenters) {
+            core::mem::put<float>(reinterpret_cast<uintptr_t>(p), g_canvasCenter);
+        }
+        for (size_t i = 0; i < 4; ++i) {
+            core::mem::put<float>(reinterpret_cast<uintptr_t>(g_mirrorX[i]), g_mirrorOriginal[i] + shift);
+        }
+        int32_t minusCenter = -static_cast<int32_t>(std::lround(g_canvasCenter));
+        for (int32_t* p : g_mouseOffsets) {
+            core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(p), minusCenter);
+        }
+    }
+
+    LONG margin = wide ? static_cast<LONG>(std::lround((width - height * 4.0f / 3.0f) / 2.0f)) : 0;
+    g_clipRect = {margin, 0, width - margin, height};
+    g_clipActive = g_clipWanted && wide;
+
+    core::log::write("Bildgröße %dx%d (%.3f): %s, Leinwand-Mitte %.2f, Sichtfeld vertikal x%.4f horizontal x%.4f, "
+                     "Menürand %s",
+                     width, height, r, wide ? "breit" : "4:3 oder schmaler, wie Original", g_canvasCenter,
+                     g_projectionVertical, g_projectionHorizontal, g_clipActive ? "begrenzt" : "aus");
 }
 
 }  // namespace nfsu

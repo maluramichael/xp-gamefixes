@@ -39,6 +39,20 @@ void onUnpacked(const char*) {
     core::log::write("Exe-md5 %s%s", md5.c_str(),
                      md5 == kExpectedMd5 ? " (die Version, für die der Fix gebaut ist)"
                                          : ", ANDERE Version: das Log oben zeigt, welche Stellen gefunden wurden");
+
+    // Bildgröße beobachten: beim Start und bei jedem Wechsel im Videomenü passend einstellen.
+    int lastWidth = 0;
+    int lastHeight = 0;
+    for (;;) {
+        int width = 0;
+        int height = 0;
+        if (nfsu::currentSize(width, height) && (width != lastWidth || height != lastHeight)) {
+            nfsu::setAspect(width, height);
+            lastWidth = width;
+            lastHeight = height;
+        }
+        Sleep(50);
+    }
 }
 
 void start() {
@@ -61,11 +75,6 @@ void start() {
     g_widescreen.fov = ini.getBool("Widescreen", "FOV", true);
     g_widescreen.hud = ini.getBool("Widescreen", "HUD", true);
     g_widescreen.clipMenu = ini.getBool("Widescreen", "ClipMenu", true);
-    if (g_widescreen.width * 3 <= g_widescreen.height * 4) {
-        // 4:3 oder schmaler: Bild und HUD passen schon, nur die Auflösung setzen.
-        g_widescreen.fov = false;
-        g_widescreen.hud = false;
-    }
     core::log::write("Widescreen: %dx%d, FOV(Hor+)=%d, HUD=%d, ClipMenu=%d (INI %s)", g_widescreen.width,
                      g_widescreen.height, g_widescreen.fov ? 1 : 0, g_widescreen.hud ? 1 : 0,
                      g_widescreen.clipMenu ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
