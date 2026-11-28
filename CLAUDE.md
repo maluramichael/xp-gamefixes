@@ -1,6 +1,6 @@
 # XP Gamefixes
 
-Eigenes Fix-Pack für Spiele auf Windows XP SP3 (usagi): ein `.asi`-Plugin pro Spiel, jeder Fix per INI schaltbar, eigener XP-tauglicher ASI-Loader. Vorbild ist ThirteenAGs WidescreenFixesPack (MIT), kein Fork. Design: `docs/specs/2026-11-28-design.md` (zuerst lesen).
+Eigenes Fix-Pack für Spiele auf Windows XP SP3 (usagi): ein `.asi`-Plugin pro Spiel, jeder Fix per INI schaltbar, eigener XP-tauglicher ASI-Loader. Vorbild ist ThirteenAGs WidescreenFixesPack, aber kein Fork und kein übernommener Code. Design: `docs/specs/2026-11-28-design.md` (zuerst lesen).
 
 ## Harte Regeln
 
@@ -8,7 +8,8 @@ Eigenes Fix-Pack für Spiele auf Windows XP SP3 (usagi): ein `.asi`-Plugin pro S
 - **Jede gebaute DLL/ASI besteht die Importprüfung** gegen die echten XP-SP3-DLLs (`tools/check-xp-imports.ps1`), bevor sie irgendwohin kopiert wird. Header-Checks reichen nicht (FlsAlloc, InitializeSRWLock, InitializeCriticalSectionEx rutschen durch).
 - **Keine Cracks, kein NoCD, keine geänderten Exes auf der Platte, kein Umgehen von Kopierschutz.** Patches nur im Speicher zur Laufzeit. Viele Ziel-Exes sind mit SafeDisc/SecuROM verschlüsselt: erst patchen, wenn der Schutz entpackt hat.
 - **Jedes Plugin loggt** in eine Datei neben sich, welche Muster gefunden wurden und welche Fixes aktiv sind. Ohne Log ist ein Fehlschlag auf usagi nicht zu unterscheiden von "Muster nicht gefunden".
-- Übernommener oder angelehnter Fremdcode (WFP, injector, Ultimate ASI Loader, alle MIT): Herkunft und Lizenz in `THIRD_PARTY.md`.
+- **Kein fremder Code** (Michael 28.11.2026: "selber bauen in sauber"). Nichts aus WFP, injector, Ultimate ASI Loader oder anderen Projekten kopieren, auch nicht "leicht angepasst". Kern, Hooks, INI, Loader sind eigen. WFP nur lesen, um zu verstehen, was ein Spiel braucht. Muster und Adressen selbst an der Ziel-Exe ermitteln (Ghidra/x32dbg) und in der README des Spiels erklären.
+- Das Repo ist **öffentlich**: keine Zugangsdaten, Keys oder CD-Keys, keine Spieldateien oder Exes einchecken.
 
 ## Rechner
 
@@ -23,4 +24,4 @@ Push ist nicht Auslieferung. Ein Spiel gilt als ausgeliefert, wenn das ZIP (Load
 
 ## Git
 
-Basisbranch `master`, direkt darauf arbeiten, nur eigene Dateien per Pfad committen, nie force-push. Remote: GitHub `maluramichael/xp-gamefixes` (privat).
+Basisbranch `master`, direkt darauf arbeiten, nur eigene Dateien per Pfad committen, nie force-push. Remote: GitHub `maluramichael/xp-gamefixes` (öffentlich), auf beast per SSH (`git@github.com:maluramichael/xp-gamefixes.git`).
