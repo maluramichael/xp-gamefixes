@@ -1,0 +1,8 @@
+; Exporte und Ordinale wie dinput8.dll von Windows XP SP3 (dumpbin /exports).
+LIBRARY dinput8
+EXPORTS
+    DirectInput8Create = proxy_DirectInput8Create @1
+    DllCanUnloadNow = proxy_DllCanUnloadNow PRIVATE
+    DllGetClassObject = proxy_DllGetClassObject PRIVATE
+    DllRegisterServer = proxy_DllRegisterServer PRIVATE
+    DllUnregisterServer = proxy_DllUnregisterServer PRIVATE

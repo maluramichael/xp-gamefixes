@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{E5C5F528-C34E-4ECC-B1C5-B46F3C730901}</ProjectGuid>
+    <RootNamespace>loader_tests</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <Import Project="..\..\msvc\xp.before.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\msvc\xp.after.props" />
+  <ItemDefinitionGroup>
+    <Link>
+      <SubSystem>Console</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="loader_tests.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Nur Build-Reihenfolge: der Test kopiert die fertigen Proxys und _test.asi aus bin\. -->
+    <ProjectReference Include="..\dinput8\dinput8.vcxproj">
+      <Project>{C187E5E5-6817-4043-8467-E33ACC20EBBD}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\dsound\dsound.vcxproj">
+      <Project>{9F44FB1A-3702-4BEF-B758-77AC9E9DFBFF}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\d3d9\d3d9.vcxproj">
+      <Project>{3E88AD21-D9E2-4806-9072-E728A61662C5}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\..\games\_test\_test.vcxproj">
+      <Project>{DA129A4E-B4CC-44BC-8343-81FEE35A2ADA}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

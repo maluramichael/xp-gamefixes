@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Gemeinsamer Teil aller Proxy-Projekte. Jedes Projekt in loader\<name>\ setzt nur GUID und
+  importiert diese Datei; Name der DLL, .def und proxy_exports.h kommen aus seinem Ordner.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <TargetName>$(MSBuildProjectName)</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <ModuleDefinitionFile>$(MSBuildProjectDirectory)\$(MSBuildProjectName).def</ModuleDefinitionFile>
+      <!-- Import-Lib braucht niemand, nicht nach bin\ -->
+      <ImportLibrary>$(IntDir)$(TargetName).lib</ImportLibrary>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)loader.cpp" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\proxy_exports.h" />
+    <None Include="$(MSBuildProjectDirectory)\$(MSBuildProjectName).def" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\core\core.vcxproj">
+      <Project>{340E9631-BD6B-47BD-89C1-F43D679F638E}</Project>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

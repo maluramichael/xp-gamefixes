@@ -27,11 +27,11 @@ void report() {
 
     std::string exe = core::modulePath(nullptr);
     core::Image image = core::imageOf(GetModuleHandleA(nullptr));
-    core::log::write("Exe: %s", exe.c_str());
+    core::log::write("Exe: %s", core::log::ansi(exe).c_str());
     core::log::write("Image-Basis %08X, Größe %X, Einstieg +%X, PE-Zeitstempel %08X",
                      static_cast<unsigned>(reinterpret_cast<uintptr_t>(image.base)), static_cast<unsigned>(image.size),
                      image.entryPoint, image.timeDateStamp);
-    core::log::write("Plugin: %s, INI %s", core::modulePath(core::selfModule()).c_str(),
+    core::log::write("Plugin: %s, INI %s", core::log::ansi(core::modulePath(core::selfModule())).c_str(),
                      ini.exists() ? "gefunden" : "fehlt, Standardwerte");
     core::log::write("Prozess %u, Thread %u", static_cast<unsigned>(GetCurrentProcessId()),
                      static_cast<unsigned>(GetCurrentThreadId()));

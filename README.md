@@ -16,12 +16,13 @@ Windows mit Visual Studio 2022 und den Komponenten "MSVC v141 x86/x64 (14.16)" u
 pwsh -File tools\build-xp.ps1
 ```
 
-Das baut alle Projekte (Release, Win32, Toolset `v141_xp`), lässt `bin\core_tests.exe` laufen und prüft jede Datei in `bin\` mit `tools\check-xp-imports.ps1` gegen die Systemdateien von XP SP3. Die XP-DLLs gehören nicht ins Repo: Wie man sie von der XP-CD holt, steht oben in `check-xp-imports.ps1`, erwartet werden sie unter `.local\xpdlls`.
+Das baut alle Projekte (Release, Win32, Toolset `v141_xp`), lässt die Tests (`bin\*_tests.exe`) laufen und prüft jede Datei in `bin\` mit `tools\check-xp-imports.ps1` gegen die Systemdateien von XP SP3. Die XP-DLLs gehören nicht ins Repo: Wie man sie von der XP-CD holt, steht oben in `check-xp-imports.ps1`, erwartet werden sie unter `.local\xpdlls`.
 
 ## Aufbau
 
 - `core/`: statische Lib, die jedes Plugin nutzt. Log-Datei neben dem Plugin, INI-Leser, Speicher schreiben, Call/Jump-Hooks, Byte-Muster-Suche mit Platzhaltern (`8B 0D ?? ?? 85 C9`), md5 der Exe.
 - `core/tests/`: Test für den Kern.
+- `loader/`: ASI-Loader als Proxy-DLL (`dinput8.dll`, `dsound.dll`, `d3d9.dll`), lädt `scripts\*.asi`. Siehe `loader/README.md`.
 - `games/<Spiel>/`: ein Plugin (`.asi`) pro Spiel mit INI und README. `games/_test/` patcht nichts und schreibt nur ins Log, in welchem Prozess es geladen wurde.
 - `msvc/`: gemeinsame MSBuild-Einstellungen (statische Runtime, C++17, `/Zc:threadSafeInit-`, Subsystem 5.01).
 - `tools/`: Build und XP-Prüfung.

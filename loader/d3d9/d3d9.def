@@ -1,0 +1,17 @@
+; Exporte und Ordinale wie d3d9.dll von Windows XP SP3 (dumpbin /exports).
+LIBRARY d3d9
+EXPORTS
+    CheckFullscreen = proxy_CheckFullscreen @1
+    Direct3DShaderValidatorCreate9 = proxy_Direct3DShaderValidatorCreate9 @2
+    PSGPError = proxy_PSGPError @3
+    PSGPSampleTexture = proxy_PSGPSampleTexture @4
+    D3DPERF_BeginEvent = proxy_D3DPERF_BeginEvent @5
+    D3DPERF_EndEvent = proxy_D3DPERF_EndEvent @6
+    D3DPERF_GetStatus = proxy_D3DPERF_GetStatus @7
+    D3DPERF_QueryRepeatFrame = proxy_D3DPERF_QueryRepeatFrame @8
+    D3DPERF_SetMarker = proxy_D3DPERF_SetMarker @9
+    D3DPERF_SetOptions = proxy_D3DPERF_SetOptions @10
+    D3DPERF_SetRegion = proxy_D3DPERF_SetRegion @11
+    DebugSetLevel = proxy_DebugSetLevel @12
+    DebugSetMute = proxy_DebugSetMute @13
+    Direct3DCreate9 = proxy_Direct3DCreate9 @14
