@@ -63,7 +63,7 @@ struct UiRoot {
 UiRoot g_ui;
 typedef void(__cdecl* UiRootFn)(const float*);
 UiRootFn g_uiRootOriginal = nullptr;
-float g_uiOffset = 0.0f;  // Rand links in Pixeln (für die Maus, sobald die Stelle gefunden ist)
+float g_uiOffset = 0.0f;  // Rand links in Pixeln, auch für die Maus
 
 // Ruft das Original und macht danach aus der getrennten Skalierung eine gleichmäßige mit scaleY,
 // die Bühne steht dann als 4:3 in der Mitte. Bei 4:3 und schmaler ändert sich nichts.
@@ -94,12 +94,124 @@ void __cdecl uiRoot(const float* m) {
     g_uiOffset = offset;
 }
 
-// Offen: Die Maus der Oberfläche rechnet mit der neuen Skala, aber ohne den Rand (auf usagi gemessen:
-// Bühnen-x = Maus-x / scaleY). Die Stelle ist noch nicht gefunden, darum ist HUD in der INI aus.
+// Maus der Oberfläche: TheAptPlayer->setMousePosition (0x865d50) rechnet Bildschirm -> Bühne nur mit
+// den Kehrwerten der Skalen (über [vtable+0x2c] auf 0x12bb874) und schiebt das Ergebnis in die
+// Eingabe-Warteschlange von APT (0xc92080). Für x:
+//   fild [esi] (Maus x); push eax (y); fmul [edi] (1/scaleX); call _ftol
+// Die 5 Bytes "fild [esi]; push eax; fmul [edi]" werden ein call auf uiMouseX, der zusätzlich den
+// linken Rand abzieht. Gefunden von zwei Agenten unabhängig (Notizen .local/bfme/notes-*.md).
+const char kUiMouse[] =
+    "8B 17 8B CF FF 52 2C DB 46 04 8B F8 D8 4F 04 E8 ?? ?? ?? ?? DB 06 50 D8 0F E8 ?? ?? ?? ?? 50 E8";
+const size_t kUiMouseX = 0x14;
+
+__declspec(naked) void uiMouseX() {
+    __asm {
+        xchg eax, [esp]          // eax = Rücksprung, auf dem Stapel steht jetzt y (wie push eax)
+        push eax                 // Rücksprung wieder obenauf
+        fild dword ptr [esi]     // Maus x in Pixeln
+        fsub dword ptr [g_uiOffset]
+        fmul dword ptr [edi]     // * 1/scaleX
+        ret
+    }
+}
+
+// Videos (VP6, nicht Bink): das Filmrechteck steht als x0, y0, x1, y1 (Floats) bei [display+0xF8].
+// Zwei Funktionen setzen es, beide thiscall auf dem Display-Objekt (vtable +0x2C Breite, +0x30 Höhe):
+// - 0x80dc50 "an Breite einpassen" (Intros über playLogoMovie, Display::update): ohne Argumente,
+//   arbeitet nur bei [display+0x108] != 0 und Film [display+0x34] (vtable +0x2C Höhe, +0x30 Breite).
+//   Original: volle Breite, oben und unten abgeschnitten.
+// - 0x6ed2e0 setMovieRect(nx0, ny0, nx1, ny1), normiert, ret 10h: Kartenrolle und Skriptfilme mit
+//   (0,0,1,1) = gestreckt, dazu ein kleines Fenster auf dem Ladebildschirm.
+const char kMovieFit[] = "83 EC 08 56 8B F1 8A 86 08 01 00 00 84 C0 0F 84 ?? ?? ?? ?? 8B 46 34 85 C0";
+const char kMovieRect[] =
+    "51 56 8B F1 8B 06 FF 50 2C 85 C0 89 44 24 04 DB 44 24 04 7D 06 D8 05 ?? ?? ?? ?? D8 4C 24 0C "
+    "8B 16 8B CE D9 9E F8 00 00 00";
+const size_t kMovieRectOffset = 0xF8;
+typedef unsigned(__thiscall* GetSizeFn)(void*);
+
+unsigned callSize(void* object, size_t slot) {
+    void** vtable = *reinterpret_cast<void***>(object);
+    return reinterpret_cast<GetSizeFn>(vtable[slot / 4])(object);
+}
+
+float* movieRect(void* display) {
+    return reinterpret_cast<float*>(static_cast<uint8_t*>(display) + kMovieRectOffset);
+}
+
+// Film in seinem eigenen Seitenverhältnis ganz zeigen: bei breitem Bild links und rechts Rand
+// statt oben und unten abgeschnitten. Sonst wie das Original.
+void __fastcall movieFit(void* display, void*) {
+    uint8_t* d = static_cast<uint8_t*>(display);
+    void* movie = *reinterpret_cast<void**>(d + 0x34);
+    if (d[0x108] == 0 || movie == nullptr) {
+        return;
+    }
+    float videoH = static_cast<float>(callSize(movie, 0x2C));
+    float videoW = static_cast<float>(callSize(movie, 0x30));
+    float screenW = static_cast<float>(callSize(display, 0x2C));
+    float screenH = static_cast<float>(callSize(display, 0x30));
+    if (videoW <= 0.0f || videoH <= 0.0f) {
+        return;
+    }
+    float* r = movieRect(display);
+    if (screenW * videoH > screenH * videoW * 1.01f) {
+        float w = screenH * videoW / videoH;
+        r[0] = (screenW - w) * 0.5f;
+        r[1] = 0.0f;
+        r[2] = r[0] + w;
+        r[3] = screenH;
+    } else {
+        float h = screenW * videoH / videoW;
+        r[0] = 0.0f;
+        r[1] = (screenH - h) * 0.5f;
+        r[2] = screenW;
+        r[3] = r[1] + h;
+    }
+}
+
+// Normierte Rechtecke auf den 4:3-Bereich in der Mitte beziehen (wie die Oberfläche), y unverändert.
+void __fastcall movieSetRect(void* display, void*, float nx0, float ny0, float nx1, float ny1) {
+    float screenW = static_cast<float>(callSize(display, 0x2C));
+    float screenH = static_cast<float>(callSize(display, 0x30));
+    float w = screenW;
+    float x = 0.0f;
+    if (screenW * 3.0f > screenH * 4.0f * 1.01f) {
+        w = screenH * 4.0f / 3.0f;
+        x = (screenW - w) * 0.5f;
+    }
+    float* r = movieRect(display);
+    r[0] = x + nx0 * w;
+    r[1] = ny0 * screenH;
+    r[2] = x + nx1 * w;
+    r[3] = ny1 * screenH;
+}
 
 bool g_resolutionList = true;
 bool g_horPlus = true;
-bool g_hud = false;
+bool g_hud = true;
+bool g_videos = true;
+
+void patchVideos() {
+    if (!g_videos) {
+        core::log::write("Videos: per INI aus");
+        return;
+    }
+    uint8_t* fit = nullptr;
+    uint8_t* rect = nullptr;
+    {
+        std::vector<uint8_t*> a = core::findInModule(GetModuleHandleA(nullptr), core::Pattern(kMovieFit), 2);
+        std::vector<uint8_t*> b = core::findInModule(GetModuleHandleA(nullptr), core::Pattern(kMovieRect), 2);
+        fit = a.size() == 1 ? a[0] : nullptr;
+        rect = b.size() == 1 ? b[0] : nullptr;
+    }
+    if (fit == nullptr || rect == nullptr) {
+        core::log::write("Videos: Stellen nicht eindeutig (Einpassen %p, Rechteck %p), nichts geändert", fit, rect);
+        return;
+    }
+    core::mem::hookJump(fit, reinterpret_cast<const void*>(&movieFit));
+    core::mem::hookJump(rect, reinterpret_cast<const void*>(&movieSetRect));
+    core::log::write("Videos: Einpassen bei %p und setMovieRect bei %p ersetzt", fit, rect);
+}
 
 float& field(void* camera, size_t offset) {
     return *reinterpret_cast<float*>(static_cast<uint8_t*>(camera) + offset);
@@ -146,6 +258,7 @@ void patchUi() {
     uint8_t* start = findOne(kUiRootStart);
     uint8_t* scale = findOne(kUiRootScale);
     uint8_t* screen = findOne(kScreenSize);
+    uint8_t* mouse = findOne(kUiMouse);
     // Die Kopie von tx/ty steht weiter hinten in derselben Funktion: mov [tx], ecx; mov [ty], edx; pop esi
     uint8_t* copy = nullptr;
     if (start != nullptr) {
@@ -157,11 +270,12 @@ void patchUi() {
             }
         }
     }
-    if (start == nullptr || scale == nullptr || screen == nullptr || copy == nullptr || scale < start ||
-        scale > start + 0x100) {
-        core::log::write("Oberfläche: Stellen nicht eindeutig (Anfang %p, Skala %p, Bildgröße %p, Kopie %p), "
-                         "nichts geändert",
-                         start, scale, screen, copy);
+    // Ohne passende Maus wäre die Oberfläche nicht bedienbar: alles oder nichts.
+    if (start == nullptr || scale == nullptr || screen == nullptr || copy == nullptr || mouse == nullptr ||
+        scale < start || scale > start + 0x100) {
+        core::log::write("Oberfläche: Stellen nicht eindeutig (Anfang %p, Skala %p, Bildgröße %p, Kopie %p, "
+                         "Maus %p), nichts geändert",
+                         start, scale, screen, copy, mouse);
         return;
     }
     g_ui.matrix = addressAt<float>(start + 8);
@@ -176,6 +290,8 @@ void patchUi() {
         return;
     }
     g_uiRootOriginal = reinterpret_cast<UiRootFn>(original);
+    core::mem::hookCall(mouse + kUiMouseX, reinterpret_cast<const void*>(&uiMouseX));
+    core::log::write("Oberfläche: Maus-x bei %p um den Rand verschoben", mouse + kUiMouseX);
     core::log::write("Oberfläche: Wurzel-Matrix bei %p umgeleitet (Matrix %p, Skalen %p, Bildbreite %p, Kopie %p)",
                      start, g_ui.matrix, g_ui.scale, g_ui.screenWidth, g_ui.copyTx);
 }
@@ -220,6 +336,7 @@ void onUnpacked(const char*) {
     patchResolutionList();
     patchCamera();
     patchUi();
+    patchVideos();
     std::string md5 = core::fileMd5(core::modulePath(nullptr));
     core::log::write("Exe-md5 %s%s", md5.c_str(),
                      md5 == kExpectedMd5 ? " (die Version, für die der Fix gebaut ist)"
@@ -238,9 +355,10 @@ void start() {
     }
     g_resolutionList = ini.getBool("Resolution", "ResolutionList", true);
     g_horPlus = ini.getBool("Resolution", "HorPlus", true);
-    g_hud = ini.getBool("Resolution", "HUD", false);
-    core::log::write("Einstellungen: ResolutionList=%d HorPlus=%d HUD=%d (INI %s)", g_resolutionList ? 1 : 0,
-                     g_horPlus ? 1 : 0, g_hud ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
+    g_hud = ini.getBool("Resolution", "HUD", true);
+    g_videos = ini.getBool("Resolution", "Videos", true);
+    core::log::write("Einstellungen: ResolutionList=%d HorPlus=%d HUD=%d Videos=%d (INI %s)", g_resolutionList ? 1 : 0,
+                     g_horPlus ? 1 : 0, g_hud ? 1 : 0, g_videos ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
 
     // Die 4:3-Prüfung selbst ist das Probe-Muster: steht erst nach dem Entpacken im Code.
     if (!core::unpack::whenFound(onUnpacked, kAspectCheck)) {
