@@ -13,7 +13,7 @@ Eigenes Fix-Pack für Spiele auf Windows XP SP3 (usagi): ein `.asi`-Plugin pro S
 
 ## Rechner
 
-- **Gebaut wird auf beast** (pc-michael, 192.168.2.10, Repo unter `D:\development\projects\games\xp-gamefixes`). VS 2022 Community mit MSVC 14.16 und MSBuild-Toolset `v141_xp`, SDK 7.1A. Vorlage für Build- und Prüfskripte: `D:\development\projects\generals-netfix\scripts\build-xp.ps1` und `check-xp-imports.ps1` (XP-DLLs von der XP-CD, siehe dort).
+- **Gebaut wird auf beast** (pc-michael, 192.168.2.10, Repo unter `D:\development\projects\games\xp-gamefixes`). VS 2022 Community mit MSVC 14.16 und MSBuild-Toolset `v141_xp`, SDK 7.1A. `pwsh -File tools\build-xp.ps1` baut alles, lässt die Tests laufen und ruft `tools\check-xp-imports.ps1` auf. Projektdateien sind handgeschriebene `.vcxproj` mit den gemeinsamen Einstellungen aus `msvc/xp.before.props` und `msvc/xp.after.props`; ein neues Projekt kopiert `games/_test/_test.vcxproj` (neue GUID). XP-DLLs für die Prüfung: `.local\xpdlls` (nicht im Repo, Quelle siehe Kopf von `check-xp-imports.ps1`).
 - **Getestet wird auf usagi** (XP, 192.168.2.20), nur vom Mac aus mit xpctl (`~/development/projects/xpctl/client/xpctl.py`). beast kann usagi nicht steuern. Test-Karten tragen den Tag `mac`, Build-Karten `windows`.
 - WFP-Referenz (nur lesen): `D:\development\projects\_extern\WidescreenFixesPack` (blobless Klon). Letzter Stand der alten Widescreen-Fixes vor der FusionFix-Umstellung: Historie von `source/<Spiel>.WidescreenFix/` bis 02.11.2026.
 - System-Git auf beast hat `core.autocrlf=true`, `.gitattributes` regelt die Zeilenenden.
