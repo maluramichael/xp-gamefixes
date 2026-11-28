@@ -1,0 +1,53 @@
+# Was wir gelernt haben
+
+Belegte Erkenntnisse aus der Arbeit an diesem Repo. Neues hier eintragen, sobald es belegt ist (mit Datum und wie belegt). Vermutungen nur mit "nicht belegt" kennzeichnen.
+
+## usagi (XP-Testrechner) steuern
+
+- Von beast aus geht alles über xpctl: `pwsh -File tools\usagi.ps1 <befehl>` (Hülle, setzt `XPCTL_HOST=192.168.2.20`). Auf dem Mac `~/development/projects/xpctl/client/xpctl.py`.
+- Wichtige Befehle: `ps`, `ui` (Fenster als Text, billig), `shot --out <png>` (Standard halbe Größe; `--full --region l,t,r,b` für Ausschnitte), `put <lokal> <remote>`, `get`, `copy --verify` (von Freigaben), `cat`, `ls`, `hash`, `ver`, `kill <exe>`, `rm --force [-r]`, `ini -s <Abschnitt> --value <w> <Schlüssel> <datei>` (legt `.xpctl-bak` an, danach löschen), `key`, `click`, `lnk show`, `saves backup <spiel> --no-dialog`.
+- Spiele immer über ihren Desktop-Starter starten (Verknüpfung unter `C:\Documents and Settings\All Users\Desktop\<Gruppe>\`), der hängt das Image ein: `tools\usagi.ps1 start "<pfad>.lnk"`. Das Image darf danach eingehängt bleiben (Michael 28.11.2026).
+- Tasten per `key` erreichen DirectInput-Spiele nur teilweise: in NFSU kamen Enter und Pfeile an, Escape und Backspace nicht. Mausklicks setzen nur den Windows-Cursor, Spiele mit relativer Maus reagieren darauf nicht. Für Menüs, die so nicht erreichbar sind: Michael bitten.
+- Vor Tests: `ps` prüfen (Michael oder andere Sessions spielen evtl.), Spielstände sichern (`saves backup`), betroffene Dateien im Spielordner sichern. Laufende fremde Spiele nicht beenden.
+- Geladene DLLs lassen sich nicht überschreiben: Spiel vorher beenden.
+- Fraps läuft auf usagi; die gelbe Zahl oben links in Screenshots ist dessen FPS-Anzeige.
+- beast kommt per SMB nicht auf `\\192.168.2.5\public` (Permission denied). Dateien per `scp root@vault:...`. Pfade mit Leerzeichen: erst per `ssh root@vault` nach `/tmp` kopieren, dann `scp`. usagi kommt auf die Freigaben; Unterordner, die usagi über Samba anlegt, bekommen 2775 und sind danach für weitere Dateien von usagi nicht beschreibbar: vorher per `ssh root@vault chmod 2777`.
+
+## Kopierschutz
+
+- **SafeDisc 2** (Sektionen `stxt774`/`stxt371`, Einstieg im letzten Abschnitt): `.text` ist bis zum Start verschlüsselt, Muster findet man nur im Speicher. Entpackt ist nach rund 1 s, manche Stellen erst nach 3 bis 5 s (Etappen).
+- SafeDisc 2 beendet das Spiel **lautlos** (kein Fenster, kein Dr.-Watson-Eintrag, kein `DLL_PROCESS_DETACH`), sobald Funktionen in `kernel32.dll` per Inline-Hook umgeleitet sind. Patches in `.text` der Exe (Konstanten, `E9` in einen Stub, Call umbiegen) duldet es.
+- Darum warten Plugins für SafeDisc-Spiele mit `core::unpack::whenFound` (Thread sucht jede Millisekunde ein Probe-Muster, keine Hooks) und versuchen fehlende Stellen bis 30 s weiter.
+- Zwischen zwei Abbildern ändern sich nur wenige Bytes (SafeDisc-Stellen, die erst zur Laufzeit repariert werden, z. B. `0F 01 C9`, `0F 0B`). Solche Stellen nicht patchen; `retool.py diff` zeigt sie.
+- Michael (28.11.2026): Community-Patches, die auch die Disc-Prüfung ändern, sind ok, wenn ihr Quellcode offen ist. Eigene Patches bleiben im Speicher, die Exe auf der Platte bleibt unverändert.
+
+## Reverse Engineering
+
+- Abbild ziehen: `tools/dumper` (Paket per `tools\package.ps1 -Plugins dumper`), auf usagi mit dem Loader starten, `gamefixes-dump\1` und `\2` einsammeln. `sections.txt` belegt per Code-Hash, dass entschlüsselt ist.
+- Analyse auf beast: `uv run --no-project python -I tools/analysis/retool.py` mit `find`, `calls`, `xrefs`, `strings`, `dis`, `read`, `diff`, `sections`, `big`. `dis` nutzt `objdump` aus WinLibs (liegt im PATH).
+- Ghidra headless liegt unter `C:\tools\ghidra_12.1.4_PUBLIC` (für größere Analysen), REA-Skill ebenfalls verfügbar.
+- Vorgehen, das bei NFSU funktioniert hat: WFP-Muster (oder andere Quellen) nur als Suchhilfe im Abbild suchen, Stelle disassemblieren, Konstanten lesen, verstehen, dann eigene, längere Muster schreiben und in beiden Abbildern auf Eindeutigkeit prüfen. Regeln statt pauschaler Muster (Beispiel: nur die −320, vor denen die Maus-X-Adresse gelesen wird).
+- Texte in Menüs stehen oft nicht in der Exe, sondern in Datenpaketen; tauschen lassen sie sich beim Zeichnen (Aufruf der Schriftfunktion über eine Hülle).
+- Windows 10/11 trägt beim Laden die echte Basis ins `ImageBase`-Feld des Speicherkopfs ein; XP nicht. Abbilder von beast-Tests weichen dort von der Datei ab.
+
+## Bauen und Ausliefern
+
+- `pwsh -File tools\build-xp.ps1`, dann `tools\package.ps1` (verlangt sauberen Arbeitsbaum und Build aus HEAD). Ausgeliefert ist erst das ZIP unter `vault:/tank/games/pc/<Spiel>/Gamefixes/`.
+- INI-Dateien liest das Spiel per `GetPrivateProfileStringA` als ANSI, Notepad auf XP ebenso: INI-Kommentare ohne Umlaute formulieren (nicht ae/oe/ue schreiben, sondern umformulieren). Logs und `LIESMICH.txt` sind UTF-8 mit BOM, das zeigt XP-Notepad richtig; ANSI-Pfade und Fehlertexte vorher mit `core::log::ansi`/`errorText` wandeln.
+- Das Edit-Werkzeug schreibt in CRLF-Dateien LF-Zeilen. Vor dem Paketbau betroffene `.ini`/`.txt` löschen und per `git checkout --` neu holen, sonst zeigt XP-Notepad eine einzige Zeile.
+- Proxy-DLLs brauchen exakt die Exportnummern der XP-DLL (Spiele importieren per Ordinal, z. B. NFSU `DSOUND` Nr. 1); deshalb eine DLL pro Name. XP-SP3-DLLs für die Prüfung: `.local\xpdlls` (d3d9.dll von der XP-CD, `I386\D3D9.DL_`).
+
+## Quellen und Inspiration
+
+- **Immer zuerst recherchieren, mit mehreren Agenten parallel** (je einer pro Richtung), bevor eigene Analyse beginnt: bestehende Fixes, Community-Patches, Decompilations, Symbol-Dateien, Mod-Wikis, Engine-Quellcode. Ergebnisse mit URL, getrennt nach belegt/vermutet. Fremder Code wird nur gelesen.
+- Gute Quellen bisher: ThirteenAGs WidescreenFixesPack (`D:\development\projects\_extern\WidescreenFixesPack`, alter Stand vor 02.11.2026 `git show aef0731a:...`), Ultimate ASI Loader (`_extern\Ultimate-ASI-Loader`), Decompilations von dbalatoni13 (NFSU GameCube `nfsug` mit Symbolen, NFS MW), NFSU-XtendedInput und NFSUExOpts (Adressen für NFSU-PC), C&C-Generals-Quellcode von EA (SAGE-Engine, lokal in `D:\development\projects\generals-netfix`, nützlich für BFME/BFME II).
+
+## Spiele
+
+### Need for Speed Underground (1.4, SafeDisc 2)
+
+Siehe `games/nfsu/README.md`. Kurz: Frontend läuft im Original fest 800x600, die Liste in Optionen/Grafik gilt nur fürs Rennen. Listentexte kommen aus dem Frontend-Paket. Bildgröße in den Present-Parametern `0x71a96c/0x71a970` (Mods nennen `0x701034/0x701038` `ResX/ResY`). Abgenommen von Michael am 28.11.2026.
+
+### Die Schlacht um Mittelerde (BFME 1)
+
+Deutsche Retail 1.00 auf usagi (`game.dat` md5 `ac060179d58166169524ba965e421ce1`, 2004-11-14), Liste endet bei 1600x1200, alles gestreckt. Auf vault: offizieller Patch 1.03 deutsch (`patch103.exe` = `LotrBfMe-65539-german.exe`), Community-Patches 1.05/1.06, `_aptpatch.big` (nur `Palantir.apt`, `SpellStore.apt`: geänderte HUD-Oberflächen), `_WSMaps.big`. Sichtung läuft (#3069).
