@@ -23,7 +23,9 @@
     <OutDir>$(RepoRoot)obj\lib\</OutDir>
   </PropertyGroup>
   <ItemGroup>
+    <ClCompile Include="hook.cpp" />
     <ClCompile Include="ini.cpp" />
+    <ClCompile Include="unpack.cpp" />
     <ClCompile Include="log.cpp" />
     <ClCompile Include="mem.cpp" />
     <ClCompile Include="module.cpp" />
@@ -31,7 +33,9 @@
     <ClCompile Include="scan.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="hook.h" />
     <ClInclude Include="ini.h" />
+    <ClInclude Include="unpack.h" />
     <ClInclude Include="log.h" />
     <ClInclude Include="mem.h" />
     <ClInclude Include="module.h" />

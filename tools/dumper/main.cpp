@@ -3,7 +3,8 @@
 // Das Abbild ist keine lauffähige Exe: keine Importtabelle, kein Einstiegspunkt, nichts wird repariert.
 // Nie ausführen, nie verteilen, nie einchecken.
 //
-// Ablauf (eigener Thread, keine Hooks, der Prozess wird nicht verändert):
+// Ablauf (eigener Thread, der Code des Spiels wird nicht verändert; nur mit ProbeUnpack=1 kommen
+// Hooks auf einige Kernel32-Funktionen dazu, die protokollieren, wann der Code entpackt ist):
 //   1. Hash des ersten Code-Abschnitts beim Laden merken (noch verschlüsselt),
 //   2. warten, bis der Prozess ein sichtbares Fenster hat (oder FallbackSeconds um sind),
 //   3. DelaySeconds warten, dann Count Abbilder im Abstand IntervalSeconds schreiben,
@@ -12,6 +13,7 @@
 #include "core/ini.h"
 #include "core/log.h"
 #include "core/module.h"
+#include "core/unpack.h"
 #include "core/version.h"
 
 #include <windows.h>
@@ -30,12 +32,15 @@ struct Settings {
     int count = 2;
     int intervalSeconds = 60;
     int fallbackSeconds = 180;
+    bool probeUnpack = true;
     std::string folder;  // leer = gamefixes-dump\ neben der Exe
 };
 
 Settings g_settings;
 DWORD g_startTick = 0;
 uint32_t g_codeHashAtStart = 0;
+uint32_t g_codeHashAtUnpack = 0;  // 0 = Entpacken (noch) nicht erkannt
+std::string g_unpackTrigger;
 volatile LONG g_written = 0;
 
 struct Section {
@@ -289,6 +294,10 @@ void dump(int number, const std::string& exeMd5) {
     out.line("pe_timestamp=%08X", image.timeDateStamp);
     out.line("code_hash_start=%08X", g_codeHashAtStart);
     out.line("code_hash_abbild=%08X", hashNow);
+    // Hash im Moment, in dem core::unpack das Entpacken erkannt hat. Gleich code_hash_abbild: Code war da
+    // schon vollständig entschlüsselt, ein Fix kann zu diesem Zeitpunkt patchen.
+    out.line("code_hash_entpackt=%08X", g_codeHashAtUnpack);
+    out.line("entpackt_durch=%s", g_unpackTrigger.empty() ? "-" : g_unpackTrigger.c_str());
     out.line("code_anders=%s", hashNow != g_codeHashAtStart ? "ja" : "nein");
     out.line("unlesbare_seiten=%u", unreadable);
     out.line("# image.bin: Datei-Offset = RVA, Ladeadresse = image_base");
@@ -344,6 +353,13 @@ DWORD WINAPI worker(LPVOID) {
     return 0;
 }
 
+void onUnpacked(const char* trigger) {
+    g_unpackTrigger = trigger;
+    g_codeHashAtUnpack = codeHash();
+    core::log::write("Code-Hash beim Erkennen des Entpackens: %08X (beim Laden %08X)", g_codeHashAtUnpack,
+                     g_codeHashAtStart);
+}
+
 void start() {
     core::Ini ini;
     if (!ini.getBool("Dumper", "Enabled", true)) {
@@ -354,6 +370,7 @@ void start() {
     g_settings.intervalSeconds = ini.getInt("Dumper", "IntervalSeconds", g_settings.intervalSeconds);
     g_settings.fallbackSeconds = ini.getInt("Dumper", "FallbackSeconds", g_settings.fallbackSeconds);
     g_settings.folder = ini.getString("Dumper", "Folder");
+    g_settings.probeUnpack = ini.getBool("Dumper", "ProbeUnpack", g_settings.probeUnpack);
     if (g_settings.count < 1) g_settings.count = 1;
     if (g_settings.count > 9) g_settings.count = 9;
     if (g_settings.delaySeconds < 0) g_settings.delaySeconds = 0;
@@ -363,10 +380,10 @@ void start() {
     g_startTick = GetTickCount();
     core::log::write("xp-gamefixes dumper.asi, Commit %s", GAMEFIXES_COMMIT);
     core::log::write("Exe: %s", core::log::ansi(core::modulePath(nullptr)).c_str());
-    core::log::write("Einstellungen: DelaySeconds=%d Count=%d IntervalSeconds=%d FallbackSeconds=%d Folder=%s (INI %s)",
-                     g_settings.delaySeconds, g_settings.count, g_settings.intervalSeconds,
-                     g_settings.fallbackSeconds, core::log::ansi(g_settings.folder).c_str(),
-                     ini.exists() ? "gefunden" : "fehlt");
+    core::log::write(
+        "Einstellungen: DelaySeconds=%d Count=%d IntervalSeconds=%d FallbackSeconds=%d Folder=%s ProbeUnpack=%d (INI %s)",
+        g_settings.delaySeconds, g_settings.count, g_settings.intervalSeconds, g_settings.fallbackSeconds,
+        core::log::ansi(g_settings.folder).c_str(), g_settings.probeUnpack ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
 
     core::Image image = core::imageOf(GetModuleHandleA(nullptr));
     Section text;
@@ -376,6 +393,12 @@ void start() {
                          text.virtualSize, g_codeHashAtStart);
     } else {
         core::log::write("Kein Code-Abschnitt gefunden");
+    }
+
+    // Probe für die Fixes: erkennt core::unpack das Entpacken, und ist der Code dann schon vollständig?
+    // Setzt Kernel32-Hooks; reagiert der Kopierschutz darauf, ProbeUnpack=0 setzen.
+    if (g_settings.probeUnpack) {
+        core::unpack::whenReady(onUnpacked);
     }
 
     HANDLE thread = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);

@@ -1,7 +1,7 @@
 xp-gamefixes Dumper für Need for Speed Underground (Analyse, nur auf usagi)
 
 Was es tut
-dinput8.dll (der xp-gamefixes-Loader) lädt scripts\dumper.asi. Das Plugin wartet, bis das Spiel ein Fenster zeigt, dann noch 15 Sekunden, und schreibt ein Speicherabbild von Speed.exe nach gamefixes-dump\1\ im Spielordner. 60 Sekunden später folgt ein zweites nach gamefixes-dump\2\. Am Spiel ändert es nichts, es liest nur.
+dinput8.dll (der xp-gamefixes-Loader) lädt scripts\dumper.asi. Das Plugin wartet, bis das Spiel ein Fenster zeigt, dann noch 15 Sekunden, und schreibt ein Speicherabbild von Speed.exe nach gamefixes-dump\1\ im Spielordner. 60 Sekunden später folgt ein zweites nach gamefixes-dump\2\. Am Code des Spiels ändert es nichts. Mit ProbeUnpack=1 (Standard) setzt es zusätzlich Hooks auf einige Kernel32-Funktionen, um zu protokollieren, wann SafeDisc den Code entpackt hat.
 
 Wofür
 Speed.exe ist mit SafeDisc 2 verschlüsselt. Auf der Platte ist der Code nicht lesbar, erst im Speicher nach dem Entpacken. Das Abbild dient auf beast zur statischen Analyse (Ghidra) für den Widescreen-Fix.
@@ -22,10 +22,11 @@ Nach \\192.168.2.5\public\xp-gamefixes\nfsu\dump\ kopieren:
 
 Prüfen
 In scripts\dumper.log muss beim Abbild "Code verändert, also entschlüsselt" stehen. Steht dort "UNVERÄNDERT", war SafeDisc noch nicht fertig: in scripts\dumper.ini DelaySeconds erhöhen (z. B. 60) und wiederholen.
-Startet das Spiel nicht oder bricht ab: xp-gamefixes-dinput8.log und scripts\dumper.log trotzdem mitnehmen, dort steht, wie weit es kam.
+Außerdem sollte im Log "Entpackt erkannt: ..." stehen (Probe für den späteren Fix, ProbeUnpack=1). Fehlt die Zeile, trotzdem alles mitnehmen, das ist auch ein Ergebnis.
+Startet das Spiel nicht oder bricht ab: xp-gamefixes-dinput8.log und scripts\dumper.log sichern, dann in scripts\dumper.ini ProbeUnpack=0 setzen und noch einmal versuchen. Beide Logs mitnehmen.
 
 Aufräumen
 dinput8.dll, xp-gamefixes-dinput8.log, scripts\dumper.asi, scripts\dumper.ini, scripts\dumper.log und gamefixes-dump\ aus dem Spielordner löschen (scripts\ nur, wenn es vorher nicht da war). Danach das Spiel einmal ohne Plugin starten und prüfen, dass es läuft wie vorher.
 
 Einstellungen (scripts\dumper.ini)
-Enabled, DelaySeconds, Count (Anzahl Abbilder), IntervalSeconds, FallbackSeconds (ohne Fenster trotzdem nach so vielen Sekunden), Folder (anderer Zielordner).
+Enabled, DelaySeconds, Count (Anzahl Abbilder), IntervalSeconds, FallbackSeconds (ohne Fenster trotzdem nach so vielen Sekunden), Folder (anderer Zielordner), ProbeUnpack (1 = protokollieren, wann der Code entpackt ist; setzt dafür Hooks auf einige Kernel32-Funktionen).
