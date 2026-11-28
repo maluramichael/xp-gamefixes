@@ -1,9 +1,9 @@
-Die Schlacht um Mittelerde: Auflösungs-Fix für Windows XP
+Die Schlacht um Mittelerde: Breitbild-Fix für Windows XP
 
 Was es tut
-Optionen bietet alle Auflösungen ab 800 Pixel Breite an, nicht nur 4:3, also auch 1920x1080 (danach die Nachfrage des Spiels bestätigen, sonst springt es zurück). Bei breitem Bild sieht man im Spiel links und rechts mehr statt oben und unten weniger (Hor+). Gepatcht wird nur im Speicher, game.dat auf der Platte bleibt, wie sie ist. Die Kopierschutz-Prüfung läuft wie vorher.
+Optionen bietet alle Auflösungen ab 800 Pixel Breite an, nicht nur 4:3, also auch 1920x1080 (danach die Nachfrage des Spiels bestätigen, sonst springt es zurück). Bei breitem Bild sieht man im Spiel links und rechts mehr statt oben und unten weniger (Hor+). Palantir, Spezialfähigkeiten und alle Menüs bleiben unverzerrt als 4:3 in der Mitte, Maus, Tooltips und Schriftgröße passen dazu. Videos, Titel- und Ladebilder laufen unverzerrt mit schwarzen Rändern. Die Intro-Videos werden übersprungen.
 
-Noch nicht enthalten: HUD (Palantir), Spezialfähigkeiten, Menüs und Videos bleiben bei Breitbild in die Breite gezogen.
+Gepatcht wird nur im Speicher, game.dat auf der Platte bleibt, wie sie ist. Die Kopierschutz-Prüfung läuft wie vorher.
 
 Für game.dat 1.03 deutsch (md5 20fd2630f5fc89dd91b621575a2dff38). Bei einer anderen Version steht in scripts\bfme.log, welche Stellen gefunden wurden.
 
@@ -16,8 +16,17 @@ In den Spielordner (neben game.dat) kopieren:
 Entfernen
 dinput8.dll und den Ordner scripts löschen. Das Spiel läuft dann wie vorher. Die gewählte Auflösung bleibt in Options.ini (Ordner "Meine Die Schlacht um Mittelerde-Dateien") stehen; vor dem Entfernen besser wieder eine 4:3-Auflösung wählen.
 
-Einstellungen (scripts\bfme.ini)
-Enabled=0 schaltet den Fix ab. ResolutionList=0: Liste wieder nur 4:3. HorPlus=0: Kamera wie im Original (bei Breitbild herangezoomt).
+Einstellungen (scripts\bfme.ini), 1 = an, 0 = aus
+Enabled          ganzer Fix
+ResolutionList   Breitbild-Auflösungen in den Optionen
+HorPlus          Kamera Hor+ (aus: bei Breitbild herangezoomt wie im Original)
+HUD              Oberfläche und Menüs 4:3 in der Mitte (aus: in die Breite gezogen)
+ClipUI           Oberfläche nur im 4:3-Bereich zeichnen (aus: Reste neben der Mitte sichtbar)
+Videos           Videos, Titel- und Ladebilder unverzerrt
+SkipIntro        Intro-Videos überspringen
+
+Bekannt
+Die Ladebildschirme für LAN- und Online-Spiele bleiben in die Breite gezogen.
 
 Logs
 xp-gamefixes-dinput8.log (Loader) und scripts\bfme.log (Fix) neben dem Spiel, bei jedem Start neu.

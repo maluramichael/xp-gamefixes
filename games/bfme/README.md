@@ -1,6 +1,6 @@
 # Die Schlacht um Mittelerde: Auflösung
 
-Plugin `bfme.asi` mit `bfme.ini`, geladen von `dinput8.dll` (Loader aus `loader/`). Stand 28.11.2026, getestet auf usagi (XP SP3, 1920x1080): Auflösungsliste fertig, Kamera Hor+ im Gefecht sichtbar richtig (Auswahl am Bildrand noch zu prüfen), Oberfläche (HUD, Menüs) und Videos noch gestreckt.
+Plugin `bfme.asi` mit `bfme.ini`, geladen von `dinput8.dll` (Loader aus `loader/`). Stand 28.11.2026, getestet auf usagi (XP SP3, 1920x1080): Breitbild-Auflösungen in den Optionen, Kamera Hor+, Oberfläche und Menüs unverzerrt als 4:3 in der Mitte mit passender Maus, Videos, Titel- und Ladebilder unverzerrt, Intros übersprungen. Jeder Teil lässt sich in `bfme.ini` abschalten.
 
 ## Ziel-Exe
 
@@ -58,14 +58,61 @@ Die Spielansicht ruft sie mit 50° horizontal und `vfov = -1` auf. Dann rechnet 
 
 Das Plugin ersetzt die Funktion ganz (`jmp` am Anfang auf eine eigene Funktion mit derselben Rechnung). Einziger Unterschied: Ist das Seitenverhältnis größer als 4:3, wird `halbeBreite` mit Seitenverhältnis/(4/3) multipliziert. Die Höhe ist dann wieder die von 4:3, links und rechts kommt Bild dazu (Hor+). Bei 4:3 und schmaler bleibt alles wie im Original, ebenso bei Aufrufen mit festem `vfov`.
 
-## Noch offen
+### Oberfläche 4:3 mittig (`HUD`)
 
-- **Oberfläche:** HUD (Palantir), Spezialfähigkeiten, Menüs sind APT-Filme (Flash) und werden auf die volle Breite gestreckt, Kreise werden zu Ellipsen. Gefunden, noch nicht gepatcht:
-  - Die APT-Bühne ist 1024x768 (Getter `0xb833a0`/`0xb833b0` für ActionScript `Stage.width/height`, eingetragen in der Callback-Tabelle des Spiels für APT bei `0x13378xx`).
-  - Callback `0xb833e0` (Eintrag `0x13378a0`) setzt die Wurzel-Matrix der Oberfläche (`a, b, c, d, tx, ty` bei `0x130692c` bis `0x1306940`) und multipliziert sie mit `scaleX = Bildbreite / Bühnenbreite` (`0x12bb86c`) und `scaleY = Bildhöhe / Bühnenhöhe` (`0x12bb870`). Die Bildgröße kommt aus `0x12d6db4`/`0x12d6db8` (über `0xd02170`), die Bühne über `0xc92a00`. Kehrwerte für die Maus: `0x12bb874`/`0x12bb878`.
-  - Umgesetzt hinter `HUD=1` (Standard aus): Der Callback wird umgeleitet, nach dem Original werden `scaleX = scaleY` gesetzt, `a`, `c`, `tx` der Matrix neu gerechnet und `tx` um `(Bildbreite − 1024 × scaleY) / 2` verschoben. Auf usagi (28.11.2026) steht das Hauptmenü damit unverzerrt als 4:3 in der Mitte, Text inklusive.
-  - **Offen ist die Maus:** Klicks rechnen mit der neuen Skala, aber ohne den Rand (gemessen: Maus-x 848 trifft Bühnen-x ≈ 603 = 848 / 1,406, also "Kampfschule" statt "Optionen"). Nicht der Mausweg sind `0x8b0f64` (rechnet mit den Kehrwerten, ausprobiert, keine Wirkung auf die Menü-Klicks), `0x91b1be`/`0x9649a0` (formatieren Werte für Skripte), `0x870428`/`0x989109` (Bühne → Bildschirm für eingebettete Fenster) und `0xb877c2` (Textfelder). Nächster Ansatz: den Weg der Mausposition vom Eingabesystem bis in die APT-Bibliothek verfolgen (Callback-Tabelle `0x13378xx`, Einträge `0xb83f90`, `0xb892f0`, `0xb889d0`, `0xb88a00`).
-- **Videos:** Intro- und Zwischensequenzen laufen gestreckt.
+HUD (Palantir), Spezialfähigkeiten und alle Menüs sind APT-Filme (Flash) auf einer Bühne von 1024x768. Das Spiel stellt APT eine Callback-Tabelle bereit (`0x1337828`). Der Eintrag `0xb833e0` setzt die Wurzel-Matrix (`a, b, c, d, tx, ty` bei `0x130692c`) und multipliziert sie mit `scaleX = Bildbreite / 1024` (`0x12bb86c`) und `scaleY = Bildhöhe / 768` (`0x12bb870`), getrennt je Achse. Bei 16:9 wird alles in die Breite gezogen, der Palantir wird zur Ellipse.
+
+Das Plugin leitet den Callback um, ruft das Original und setzt danach `scaleX = scaleY`, rechnet `a`, `c` und `tx` neu und verschiebt `tx` um den Rand `(Bildbreite − 1024 × scaleY) / 2` (bei 1920x1080: 240 Pixel). Muster: Funktionsanfang `8B 44 24 04 8B 08 89 0D ?? ?? ?? ?? 8B 50 04 89 15 …`, die Skalen und der Cache-Schlüssel aus dem Vergleich mit der gemerkten Bildgröße (`A1 ?? ?? ?? ?? 8B 74 24 28 …`, Skala bei +66), die Bildgröße aus `0xd02170`.
+
+Damit stimmt das Bild, aber alles, was Bildschirm- und Bühnenkoordinaten umrechnet, rechnet noch ohne den Rand. Fünf Stellen sind nachgezogen, jeweils ein `call` auf einen kleinen Stub statt der ursprünglichen Befehle:
+
+| Stelle | Adresse | Problem | Stub |
+|---|---|---|---|
+| Maus | `TheAptPlayer::setMousePosition` `0x865d50`, +0x6E | x = Maus × 1/scaleX, Klicks landen 240 Pixel daneben | zieht vorher den Rand ab |
+| Schriftgröße | `adjustFontSize` `0x839000`, +6 | `floor(pt × Bildbreite / 1024)`: Schrift 1,875-fach, Oberfläche nur 1,406-fach, Text in Listen abgeschnitten | rechnet mit der Breite des 4:3-Bereichs |
+| Tooltips | `MoveToolTip` `0x910c70`, +0x1C | Bildschirm → Bühne ohne Rand | zieht den Rand ab |
+| Region-Hinweise | `MoveRegionPopup` `0x91b1a0`, `MoveRegionConqueredNotice` `0x91b3d0` | dasselbe | dasselbe (genau 2 Treffer) |
+| Fenster der APT-Ebene | `0x8703f0`, +0x0E | Breite = Bühne × Skala = 1440, die verschobene Bühne reicht aber bis 1680 | addiert zweimal den Rand |
+
+Die Maus zu finden hat am längsten gedauert. Nicht der Mausweg sind `0x8b0f64` (Platzierung von Sprites, ausprobiert), `0x91b1be`/`0x9649a0` (formatieren Werte für Skripte) und `0xb877c2` (Textfelder). Der richtige Weg geht über `TheAptPlayer` (`0x12f19e8`, vtable `0x1126d18`) in die Eingabe-Warteschlange von APT (`0xc92080`).
+
+Bewusst nicht gepatcht ist `MoveRadarPing`, weil unklar ist, ob dort der Rand schon über einen anderen Weg abgezogen wird. Ob die Radar-Markierung richtig sitzt, ist auf usagi noch nicht geprüft.
+
+### Oberfläche beschneiden (`ClipUI`)
+
+Mit gleicher Skala bleiben links und rechts 240 Pixel frei. APT parkt dort Teile, die bei 4:3 außerhalb des Bildes liegen (zum Beispiel grüne Platzhalter im Optionsmenü). Alle APT-Zeichnungen laufen durch `0xb8ac20` (vtable `+0x1C` von `TheAptPlayer`): Rahmen-Anfang bei +0x11, Zeichnen, Rahmen-Ende bei +0x1D, beide `cdecl` ohne Argumente. Das Plugin hängt sich an beide Aufrufe und setzt dazwischen ein D3D9-Scissor-Rechteck auf den 4:3-Bereich (`SetScissorRect`, `D3DRS_SCISSORTESTENABLE`). Das Device holt es aus der Hülle um `SetViewport` (`0xd043b0`, globaler Zeiger `0x1340534`). Die Spielwelt ist zu diesem Zeitpunkt schon gezeichnet und bleibt in voller Breite.
+
+### Videos (`Videos`)
+
+BFME spielt Filme als VP6 (nicht Bink). Das Filmrechteck steht als `x0, y0, x1, y1` (Floats) bei `[display+0xF8]` und wird von zwei Funktionen gesetzt:
+
+- `0x80dc50` passt den Film an die Bildbreite an (Intros, Display-Update). Bei 16:9 wird ein 4:3-Film oben und unten abgeschnitten. Ersatz: Film im eigenen Seitenverhältnis ganz zeigen, bei breitem Bild mit Rändern links und rechts.
+- `0x6ed2e0` `setMovieRect(nx0, ny0, nx1, ny1)` mit normierten Werten (Kartenrolle, Skriptfilme mit `0, 0, 1, 1`, kleiner Ring auf dem Ladebildschirm). Ersatz: x auf den 4:3-Bereich beziehen, y unverändert.
+
+### Titel- und Ladebilder (`Videos`)
+
+Titelbild (`TitleScreenLogo`), Karten-Ladebild mit Rahmen und das Standbild hinter dem Hauptmenü (`ShellMapLowLOD`) sind Bildebenen des Displays (3 Ebenen zu `0x18` Byte ab `[display+0x64]`, Blendebene bei `+0x120`). Alle füllt `Layer::set` bei `0x80d820` (thiscall auf der Ebene, `ret 0x1C`, Argumente Display, Image, `nx0, ny0, nx1, ny1`, Modus). Sie rechnet `x = Bildbreite × nx` und `y = Bildhöhe × ny`, also gestreckt. Das Plugin ersetzt sie und bezieht x auf den 4:3-Bereich wie `setMovieRect`. Muster `8B 44 24 08 56 8B 74 24 08 57 8B F9 89 07 8B 16 8B CE FF 52 2C …`, ein Treffer.
+
+Die Ladebildschirme vor einem Gefecht sind APT und schon durch `HUD` mittig.
+
+### Intro überspringen (`SkipIntro`)
+
+`GlobalData` (`0x12ed5c8`) hat bei `+0xBB6` das INI-Feld `PlayIntro`. Zwei Stellen prüfen es mit `mov al,[ecx+0BB6h]; test al,al; jz …`: `0x82ed69` vor dem EA-Logo (`jz short`), `0x832816` vor New Line, Intel, THX und dem Eröffnungsfilm (`jz near`). Beide Sprünge werden unbedingt, das Titelbild erscheint nach etwa 15 Sekunden.
+
+## Bilder
+
+Gefecht in Moria bei 1920x1080, Palantir unverzerrt in der Mitte, Spielwelt in voller Breite:
+
+![Moria, 1920x1080](bilder/kampagne-moria.jpg)
+
+Hauptmenü:
+
+![Hauptmenü, 1920x1080](bilder/hauptmenue.jpg)
+
+## Ungeprüft
+
+- Kampagnen-Ladebild (Karte im Rahmen): läuft über dieselbe Funktion wie das Titelbild, auf usagi noch nicht angesehen.
+- Ladebildschirme für LAN und Online (`MultiplayerLoadScreen`, `GameSpyLoadScreen`, `MapTransferScreen`) sind klassische WND-Fenster und bleiben gestreckt. Ein allgemeiner WND-Patch (`parseScreenRect` `0x8854f0`) würde auch die Fenster verschieben, in denen die APT-Menüs liegen, darum nicht gemacht.
 
 ## Grenzen
 
