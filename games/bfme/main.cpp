@@ -321,35 +321,149 @@ VoidFn g_aptEnd = nullptr;
 IDirect3DDevice9** g_device = nullptr;
 int* g_screenHeight = nullptr;
 
-void __cdecl aptBeginClipped() {
-    g_aptBegin();
-    IDirect3DDevice9* device = g_device ? *g_device : nullptr;
-    if (device == nullptr || g_uiOffset <= 0.0f || g_ui.screenWidth == nullptr || g_screenHeight == nullptr) {
-        return;
-    }
-    RECT rect;
-    rect.left = static_cast<LONG>(g_uiOffset);
-    rect.top = 0;
-    rect.right = static_cast<LONG>(*g_ui.screenWidth - g_uiOffset + 0.5f);
-    rect.bottom = *g_screenHeight;
-    device->SetScissorRect(&rect);
-    device->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
-}
-
-void __cdecl aptEndClipped() {
-    g_aptEnd();
-    IDirect3DDevice9* device = g_device ? *g_device : nullptr;
-    if (device != nullptr) {
-        device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-    }
-}
-
 bool g_resolutionList = true;
 bool g_horPlus = true;
 bool g_hud = true;
 bool g_videos = true;
 bool g_skipIntro = true;
 bool g_clipUi = true;
+bool g_edgeLeft = true;
+
+// Palantir und Banner an den linken Bildrand (EdgeLeft). Die APT-Filme liegen in 12 Ebenen (_level0..11),
+// jede Ebene ist ein Objekt ohne Eltern ([obj+4Ch] == 0, Ebene [obj+8]) mit eigener Matrix ab [obj+10h],
+// tx bei [obj+20h] in Bühnenpunkten. APT rechnet sie beim Zeichnen (0xcbda00), in die Knopfliste für den
+// Treffertest und in Bounds/_xmouse ein. tx der Ebene um -Rand/scaleY verschoben: Bild, Klicks und
+// Minikarte (Extern-Objekt, folgt der Matrix) sitzen zusammen am Bildrand.
+// Zeichnen je Objekt: 0xcbdbb0 lädt "mov ebp, <zeichne>" (2D bei +0Fh, 3D bei +08h des Musters) und
+// ruft ebp cdecl (ctx, obj, n). Die Operanden werden auf eigene Funktionen umgebogen.
+const char kAptDrawList[] = "F6 05 ?? ?? ?? ?? 04 BD ?? ?? ?? ?? 75 05 BD";
+// Laden von Palantir.apt: mov ecx,[TheAptPlayer]; ...; call [eax+3Ch] (loadMovie); mov [ebene],eax.
+const char kPalantirLoad[] = "8B 0D ?? ?? ?? ?? 8B 01 89 7C 24 34 FF 50 3C 3B C7 A3";
+// APT-Mausereignis: x = Ereignis >> 17 vorzeichenlos (shr eax,11h). Links der Bühne (x < 0) käme
+// ~32600 an. Solange eine Ebene am Rand hängt, wird daraus sar (Byte C1 E8 -> C1 F8 bei +0Eh).
+const char kAptMouseDecode[] = "8B C7 C1 EF 02 8B CF 81 E1 FF 7F 00 00 C1 E8 11";
+// APT sammelt Dreiecke und zeichnet bei Zustandswechsel: flush 0xb8bd40, thiscall auf [renderer].
+const char kAptFlush[] = "83 EC 44 56 8B F1 8B 8E D8 00 00 00 85 C9 7E 3F B8 56 55 55 55";
+const char kAptRenderer[] = "51 A1 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 8B 4C 24 08 85 C9 0F 84";
+const char* const kEdgeMovies[] = {"Palantir.apt", "BannerUI.apt"};
+
+typedef void(__cdecl* DrawObjFn)(void* ctx, uint8_t* obj, int n);
+typedef void(__thiscall* FlushFn)(void* renderer);
+DrawObjFn g_drawObj2d = nullptr;
+DrawObjFn g_drawObj3d = nullptr;
+uint8_t** g_aptPlayer = nullptr;
+uint8_t* g_mouseShift = nullptr;  // Byte E8 (shr) oder F8 (sar)
+FlushFn g_aptFlush = nullptr;
+void** g_aptRenderer = nullptr;
+bool g_edgeSeen = false;    // in diesem Durchgang eine Rand-Ebene gezeichnet
+bool g_edgeActive = false;  // Stand des Maus-Bytes
+
+struct EdgeRoot {
+    uint8_t* obj;
+    float base;     // tx, wie APT es gesetzt hat
+    float written;  // tx, wie wir es gesetzt haben
+};
+EdgeRoot g_edgeRoots[12] = {};
+
+void scissor(IDirect3DDevice9* device, float left) {
+    RECT rect;
+    rect.left = static_cast<LONG>(left);
+    rect.top = 0;
+    rect.right = static_cast<LONG>(*g_ui.screenWidth - g_uiOffset + 0.5f);
+    rect.bottom = *g_screenHeight;
+    device->SetScissorRect(&rect);
+}
+
+bool clipping() {
+    return g_clipUi && g_device != nullptr && *g_device != nullptr && g_uiOffset > 0.0f && g_screenHeight != nullptr;
+}
+
+bool isEdgeLevel(int level) {
+    uint8_t* player = g_aptPlayer ? *g_aptPlayer : nullptr;
+    if (player == nullptr || level < 0 || level >= 12) {
+        return false;
+    }
+    uint8_t* slot = player + 0xA8 + level * 0x14;
+    if (*reinterpret_cast<int*>(slot + 0x0C) != level || (slot[0x10] & 2) == 0) {
+        return false;
+    }
+    const char* buffer = *reinterpret_cast<const char**>(slot);  // AsciiString, Zeichen ab +8
+    if (buffer == nullptr) {
+        return false;
+    }
+    for (const char* name : kEdgeMovies) {
+        if (_stricmp(buffer + 8, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void drawObj(DrawObjFn original, void* ctx, uint8_t* obj, int n) {
+    int level = *reinterpret_cast<int*>(obj + 8);
+    if (*reinterpret_cast<void**>(obj + 0x4C) != nullptr || !isEdgeLevel(level)) {
+        original(ctx, obj, n);
+        return;
+    }
+    // tx bleibt nach dem Zeichnen stehen: Treffertest und Bounds lesen es später.
+    EdgeRoot& root = g_edgeRoots[level];
+    float* tx = reinterpret_cast<float*>(obj + 0x20);
+    if (root.obj != obj || *tx != root.written) {  // neue Ebene, oder ActionScript hat _x gesetzt
+        root.obj = obj;
+        root.base = *tx;
+    }
+    root.written = root.base - (g_uiOffset > 0.0f ? g_uiOffset / g_ui.scale[1] : 0.0f);
+    *tx = root.written;
+    g_edgeSeen = true;
+    if (!clipping() || g_aptFlush == nullptr || *g_aptRenderer == nullptr) {
+        original(ctx, obj, n);
+        return;
+    }
+    // Nur diese Ebene darf in den linken Rand: vorher und nachher den Dreieckspuffer leeren.
+    IDirect3DDevice9* device = *g_device;
+    g_aptFlush(*g_aptRenderer);
+    scissor(device, 0.0f);
+    original(ctx, obj, n);
+    g_aptFlush(*g_aptRenderer);
+    scissor(device, g_uiOffset);
+}
+
+void __cdecl drawObj2d(void* ctx, uint8_t* obj, int n) {
+    drawObj(g_drawObj2d, ctx, obj, n);
+}
+
+void __cdecl drawObj3d(void* ctx, uint8_t* obj, int n) {
+    drawObj(g_drawObj3d, ctx, obj, n);
+}
+
+// Maus links der Bühne nur annehmen, solange eine Rand-Ebene sichtbar ist (im Menü bleiben links
+// geparkte, unsichtbare Knöpfe so wie bisher unerreichbar).
+void edgeFrame() {
+    bool active = g_edgeSeen && g_uiOffset > 0.0f;
+    g_edgeSeen = false;
+    if (g_mouseShift != nullptr && active != g_edgeActive) {
+        uint8_t byte = active ? 0xF8 : 0xE8;
+        core::mem::write(g_mouseShift, &byte, 1);
+        g_edgeActive = active;
+    }
+}
+
+void __cdecl aptBeginClipped() {
+    g_aptBegin();
+    edgeFrame();
+    if (!clipping()) {
+        return;
+    }
+    scissor(*g_device, g_uiOffset);
+    (*g_device)->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+}
+
+void __cdecl aptEndClipped() {
+    g_aptEnd();
+    if (g_clipUi && g_device != nullptr && *g_device != nullptr) {
+        (*g_device)->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+    }
+}
 
 uint8_t* findOne(const char* text);
 
@@ -458,6 +572,38 @@ uint8_t* findOne(const char* text) {
     return hits.size() == 1 ? hits[0] : nullptr;
 }
 
+void patchEdgeLeft() {
+    uint8_t* list = findOne(kAptDrawList);
+    uint8_t* load = findOne(kPalantirLoad);
+    uint8_t* mouse = findOne(kAptMouseDecode);
+    uint8_t* flush = findOne(kAptFlush);
+    uint8_t* renderer = findOne(kAptRenderer);
+    if (list == nullptr || load == nullptr || mouse == nullptr) {
+        core::log::write("Rand: Stellen nicht eindeutig (Zeichenliste %p, Palantir-Laden %p, Maus %p), "
+                         "Palantir bleibt mittig",
+                         list, load, mouse);
+        return;
+    }
+    if (flush != nullptr && renderer != nullptr) {
+        g_aptFlush = reinterpret_cast<FlushFn>(flush);
+        g_aptRenderer = addressAt<void*>(renderer + 2);
+    } else {
+        core::log::write("Rand: Puffer-Leeren nicht gefunden (%p, %p), Rand-Ebenen werden mit beschnitten",
+                         flush, renderer);
+    }
+    g_aptPlayer = addressAt<uint8_t*>(load + 2);
+    g_mouseShift = mouse + 0x0E;
+    g_drawObj3d = *reinterpret_cast<DrawObjFn*>(list + 0x08);
+    g_drawObj2d = *reinterpret_cast<DrawObjFn*>(list + 0x0F);
+    DrawObjFn mine3d = &drawObj3d;
+    DrawObjFn mine2d = &drawObj2d;
+    core::mem::write(list + 0x08, &mine3d, sizeof(mine3d));
+    core::mem::write(list + 0x0F, &mine2d, sizeof(mine2d));
+    core::log::write("Rand: Palantir und Banner am linken Bildrand (Zeichenliste %p, Original 2D %p, 3D %p, "
+                     "TheAptPlayer %p, Maus-Byte %p)",
+                     list, g_drawObj2d, g_drawObj3d, g_aptPlayer, g_mouseShift);
+}
+
 void patchUi() {
     if (!g_hud) {
         core::log::write("Oberfläche: per INI aus");
@@ -506,13 +652,18 @@ void patchUi() {
     patchCalls("Region-Popup-x", kRegionPopup, 2, kRegionPopupAt, 5, reinterpret_cast<const void*>(&uiRegionX));
     patchCalls("Ebenen-Fensterbreite", kLayerWindow, 1, kLayerWindowAt, 8,
                reinterpret_cast<const void*>(&uiLayerWidth));
-    if (g_clipUi) {
+    // Anfang und Ende des APT-Durchgangs: für ClipUI und für das Maus-Byte von EdgeLeft.
+    if (g_clipUi || g_edgeLeft) {
         uint8_t* pass = findOne(kAptPass);
         uint8_t* dev = findOne(kD3dDevice);
         void* begin = pass ? core::mem::branchTarget(pass + kAptPassBegin) : nullptr;
         void* end = pass ? core::mem::branchTarget(pass + kAptPassEnd) : nullptr;
         if (begin == nullptr || end == nullptr || dev == nullptr) {
-            core::log::write("Oberfläche: Beschneiden nicht möglich (Durchgang %p, Device %p)", pass, dev);
+            core::log::write("Oberfläche: APT-Durchgang nicht gefunden (Durchgang %p, Device %p), "
+                             "kein Beschneiden, kein Rand",
+                             pass, dev);
+            g_clipUi = false;
+            g_edgeLeft = false;
         } else {
             g_aptBegin = reinterpret_cast<VoidFn>(begin);
             g_aptEnd = reinterpret_cast<VoidFn>(end);
@@ -520,9 +671,14 @@ void patchUi() {
             g_screenHeight = addressAt<int>(screen + 0x11);
             core::mem::hookCall(pass + kAptPassBegin, reinterpret_cast<const void*>(&aptBeginClipped));
             core::mem::hookCall(pass + kAptPassEnd, reinterpret_cast<const void*>(&aptEndClipped));
-            core::log::write("Oberfläche: auf 4:3 beschnitten (APT-Durchgang %p, Device-Zeiger %p)", pass, g_device);
+            core::log::write("Oberfläche: APT-Durchgang %p, Device-Zeiger %p, beschneiden %d", pass, g_device,
+                             g_clipUi ? 1 : 0);
         }
-    }    core::log::write("Oberfläche: Wurzel-Matrix bei %p umgeleitet (Matrix %p, Skalen %p, Bildbreite %p, Kopie %p)",
+    }
+    if (g_edgeLeft) {
+        patchEdgeLeft();
+    }
+    core::log::write("Oberfläche: Wurzel-Matrix bei %p umgeleitet (Matrix %p, Skalen %p, Bildbreite %p, Kopie %p)",
                      start, g_ui.matrix, g_ui.scale, g_ui.screenWidth, g_ui.copyTx);
 }
 
@@ -590,9 +746,11 @@ void start() {
     g_videos = ini.getBool("Resolution", "Videos", true);
     g_skipIntro = ini.getBool("Resolution", "SkipIntro", true);
     g_clipUi = ini.getBool("Resolution", "ClipUI", true);
-    core::log::write("Einstellungen: ResolutionList=%d HorPlus=%d HUD=%d Videos=%d SkipIntro=%d (INI %s)",
+    g_edgeLeft = ini.getBool("Resolution", "EdgeLeft", true);
+    core::log::write("Einstellungen: ResolutionList=%d HorPlus=%d HUD=%d Videos=%d SkipIntro=%d ClipUI=%d "
+                     "EdgeLeft=%d (INI %s)",
                      g_resolutionList ? 1 : 0, g_horPlus ? 1 : 0, g_hud ? 1 : 0, g_videos ? 1 : 0,
-                     g_skipIntro ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
+                     g_skipIntro ? 1 : 0, g_clipUi ? 1 : 0, g_edgeLeft ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
 
     // Die 4:3-Prüfung selbst ist das Probe-Muster: steht erst nach dem Entpacken im Code.
     if (!core::unpack::whenFound(onUnpacked, kAspectCheck)) {
