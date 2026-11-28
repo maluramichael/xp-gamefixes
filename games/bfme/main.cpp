@@ -11,6 +11,7 @@
 #include "core/version.h"
 
 #include <windows.h>
+#include <d3d9.h>
 
 #include <cmath>
 #include <vector>
@@ -277,11 +278,51 @@ __declspec(naked) void uiLayerWidth() {
 const char kIntroEaLogo[] = "8B 0D ?? ?? ?? ?? 8A 81 B6 0B 00 00 84 C0 74 ?? 6A 08 6A 00";
 const char kIntroMovies[] = "8B 0D ?? ?? ?? ?? 8A 81 B6 0B 00 00 84 C0 0F 84";
 
+// Oberfläche auf den 4:3-Bereich beschneiden (ClipUI): APT parkt Teile außerhalb der Bühne, die jetzt
+// im Rand zu sehen wären. Alle APT-Zeichnungen laufen durch TheAptPlayer vtable +0x1C (0xb8ac20):
+// call Rahmen-Anfang (+0x11), Zeichnen, call Rahmen-Ende (+0x1D), beide cdecl ohne Argumente. Die Welt
+// ist da schon gezeichnet. Zwischen Anfang und Ende gilt ein D3D9-Scissor-Rechteck auf den 4:3-Bereich.
+const char kAptPass[] =
+    "53 8A 1D ?? ?? ?? ?? 56 8B F1 C6 05 ?? ?? ?? ?? 00 E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 5E 88 1D";
+const size_t kAptPassBegin = 0x11;
+const size_t kAptPassEnd = 0x1D;
+// Direct3D-9-Device: global, gelesen in einer Hülle um SetViewport (A1 <adresse> bei +4).
+const char kD3dDevice[] = "8B 54 24 04 A1 ?? ?? ?? ?? 8B 08 52 50 FF 91 BC 00 00 00 FF 05 ?? ?? ?? ?? C3";
+typedef void(__cdecl* VoidFn)();
+VoidFn g_aptBegin = nullptr;
+VoidFn g_aptEnd = nullptr;
+IDirect3DDevice9** g_device = nullptr;
+int* g_screenHeight = nullptr;
+
+void __cdecl aptBeginClipped() {
+    g_aptBegin();
+    IDirect3DDevice9* device = g_device ? *g_device : nullptr;
+    if (device == nullptr || g_uiOffset <= 0.0f || g_ui.screenWidth == nullptr || g_screenHeight == nullptr) {
+        return;
+    }
+    RECT rect;
+    rect.left = static_cast<LONG>(g_uiOffset);
+    rect.top = 0;
+    rect.right = static_cast<LONG>(*g_ui.screenWidth - g_uiOffset + 0.5f);
+    rect.bottom = *g_screenHeight;
+    device->SetScissorRect(&rect);
+    device->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+}
+
+void __cdecl aptEndClipped() {
+    g_aptEnd();
+    IDirect3DDevice9* device = g_device ? *g_device : nullptr;
+    if (device != nullptr) {
+        device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+    }
+}
+
 bool g_resolutionList = true;
 bool g_horPlus = true;
 bool g_hud = true;
 bool g_videos = true;
 bool g_skipIntro = true;
+bool g_clipUi = true;
 
 uint8_t* findOne(const char* text);
 
@@ -429,7 +470,24 @@ void patchUi() {
     patchCalls("Tooltip-x", kToolTip, 1, kToolTipAt, 5, reinterpret_cast<const void*>(&uiToolTipX));
     patchCalls("Region-Popup-x", kRegionPopup, 2, kRegionPopupAt, 5, reinterpret_cast<const void*>(&uiRegionX));
     patchCalls("Ebenen-Fensterbreite", kLayerWindow, 1, kLayerWindowAt, 8,
-               reinterpret_cast<const void*>(&uiLayerWidth));    core::log::write("Oberfläche: Wurzel-Matrix bei %p umgeleitet (Matrix %p, Skalen %p, Bildbreite %p, Kopie %p)",
+               reinterpret_cast<const void*>(&uiLayerWidth));
+    if (g_clipUi) {
+        uint8_t* pass = findOne(kAptPass);
+        uint8_t* dev = findOne(kD3dDevice);
+        void* begin = pass ? core::mem::branchTarget(pass + kAptPassBegin) : nullptr;
+        void* end = pass ? core::mem::branchTarget(pass + kAptPassEnd) : nullptr;
+        if (begin == nullptr || end == nullptr || dev == nullptr) {
+            core::log::write("Oberfläche: Beschneiden nicht möglich (Durchgang %p, Device %p)", pass, dev);
+        } else {
+            g_aptBegin = reinterpret_cast<VoidFn>(begin);
+            g_aptEnd = reinterpret_cast<VoidFn>(end);
+            g_device = addressAt<IDirect3DDevice9*>(dev + 5);
+            g_screenHeight = addressAt<int>(screen + 0x11);
+            core::mem::hookCall(pass + kAptPassBegin, reinterpret_cast<const void*>(&aptBeginClipped));
+            core::mem::hookCall(pass + kAptPassEnd, reinterpret_cast<const void*>(&aptEndClipped));
+            core::log::write("Oberfläche: auf 4:3 beschnitten (APT-Durchgang %p, Device-Zeiger %p)", pass, g_device);
+        }
+    }    core::log::write("Oberfläche: Wurzel-Matrix bei %p umgeleitet (Matrix %p, Skalen %p, Bildbreite %p, Kopie %p)",
                      start, g_ui.matrix, g_ui.scale, g_ui.screenWidth, g_ui.copyTx);
 }
 
@@ -496,6 +554,7 @@ void start() {
     g_hud = ini.getBool("Resolution", "HUD", true);
     g_videos = ini.getBool("Resolution", "Videos", true);
     g_skipIntro = ini.getBool("Resolution", "SkipIntro", true);
+    g_clipUi = ini.getBool("Resolution", "ClipUI", true);
     core::log::write("Einstellungen: ResolutionList=%d HorPlus=%d HUD=%d Videos=%d SkipIntro=%d (INI %s)",
                      g_resolutionList ? 1 : 0, g_horPlus ? 1 : 0, g_hud ? 1 : 0, g_videos ? 1 : 0,
                      g_skipIntro ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");

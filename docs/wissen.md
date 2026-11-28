@@ -10,7 +10,7 @@ Belegte Erkenntnisse aus der Arbeit an diesem Repo. Neues hier eintragen, sobald
 - Tasten per `key` erreichen DirectInput-Spiele nur teilweise: in NFSU kamen Enter und Pfeile an, Escape und Backspace nicht. Mausklicks setzen nur den Windows-Cursor, Spiele mit relativer Maus reagieren darauf nicht. Für Menüs, die so nicht erreichbar sind: Michael bitten.
 - Vor Tests: `ps` prüfen (Michael oder andere Sessions spielen evtl.), Spielstände sichern (`saves backup`), betroffene Dateien im Spielordner sichern. Laufende fremde Spiele nicht beenden.
 - Geladene DLLs lassen sich nicht überschreiben: Spiel vorher beenden.
-- Fraps läuft auf usagi; die gelbe Zahl oben links in Screenshots ist dessen FPS-Anzeige.
+- Fraps läuft auf usagi; die gelbe Zahl oben links in Screenshots ist dessen FPS-Anzeige. Ein- und ausblenden mit Shift+F11 (Michael 28.11.2026), für Screenshots fürs Repo oder malura.de vorher aus.
 - beast kommt per SMB nicht auf `\\192.168.2.5\public` (Permission denied). Dateien per `scp root@vault:...`. Pfade mit Leerzeichen: erst per `ssh root@vault` nach `/tmp` kopieren, dann `scp`. usagi kommt auf die Freigaben; Unterordner, die usagi über Samba anlegt, bekommen 2775 und sind danach für weitere Dateien von usagi nicht beschreibbar: vorher per `ssh root@vault chmod 2777`.
 
 ## Kopierschutz
@@ -62,6 +62,7 @@ Deutsche Retail 1.00 auf usagi (`game.dat` md5 `ac060179d58166169524ba965e421ce1
 - Seit 28.11.2026 auf usagi **1.03 deutsch**: `game.dat` 17.945.597 B, 2005-11-28, md5 `20fd2630f5fc89dd91b621575a2dff38`, weiter SafeDisc 2. Der Patch ändert u. a. `game.dat`, `INI.big`, `Maps.big`, `Bases.big`, `asset.dat` und legt `_patch10x.big`/`_germanpatch10x.big` an; `lotrbfme.exe` bleibt. Sicherung von 1.00 und Profil: `C:\Games\_backup\bfme-1.00-vor-patch103`.
 - Bedienung per xpctl: Mausklicks wirken im Menü (Windows-Cursor), Escape überspringt die Logo-Videos (zu viele Escape öffnen den Beenden-Dialog). Gefecht verlangt beim ersten Mal ein Spielerprofil (`type` tippt den Namen); auf usagi gibt es seit 28.11.2026 das Profil "Michael".
 - Nach "Änderungen übernehmen" mit neuer Auflösung fragt das Spiel, ob sie bleiben soll. Ohne Klick springt es nach einigen Sekunden zurück und `Options.ini` bleibt unverändert (28.11.2026, Michael hat es bemerkt).
+- Hauptmenü: Die Menüleiste erscheint erst nach Enter (vorher läuft die Hintergrund-Animation ohne Leiste).
 - Klickketten ohne Screenshot dazwischen gehen schief, weil Menüs unterschiedlich lange laden (ein Klick landete im Optionsmenü). Nach jedem Klick `ping` oder kurz warten und Bild prüfen.
 - Plugin `games/bfme`: Auflösungsliste und Hor+ (siehe `games/bfme/README.md`, dort auch der Befund zur APT-Oberfläche).
 
