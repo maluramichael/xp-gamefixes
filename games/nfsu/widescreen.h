@@ -8,6 +8,7 @@ struct WidescreenSettings {
     int height = 0;
     bool fov = true;  // Hor+: vertikales Sichtfeld wie bei 4:3, horizontal breiter
     bool hud = true;  // 640x480-Leinwand (Menü, HUD, Videos) unverzerrt in der Mitte
+    bool clipMenu = true;  // Menü-Zeichnen auf den 4:3-Bereich begrenzen (außerhalb geparkte Teile ausblenden)
 };
 
 // Wendet alle noch offenen Stellen an. Mehrfach aufrufbar: Stellen, die schon sitzen, werden übersprungen,

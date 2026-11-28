@@ -51,11 +51,15 @@ Mitgezogen werden:
 - **Rückspiegel:** das Viereck bei `0x409f26` (x 200 bis 440) wird um (Mitte − 320) verschoben.
 - **Maus im Menü:** 30 Stellen ziehen die Leinwandmitte (−320) von der Maus-X-Position (`0x70649c`) ab. Das Plugin ändert nur `add`/`lea` mit −320, vor denen in den 24 Bytes davor diese Adresse gelesen wird. Die Begrenzung der Mausposition (`0x4131a0`) fragt sonst `GetClientRect` ab; der Aufruf geht stattdessen an eine Funktion des Plugins, die 480 × Seitenverhältnis mal 480 liefert.
 
+### Menürand
+
+Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand, etwa hereingleitende Texte und rote Marken. Bei 4:3 endet dort der Bildschirm, mit der mittigen Leinwand würden sie im Rand sichtbar. Bei `0x409ea5` ruft das Spiel den Frontend-Renderer (`call 0x4f0390`, Argument in `eax`, Muster `C6 06 01 E8 ? ? ? ? C6 06 00 A1`). Dieser Aufruf geht über eine Hülle, die vorher ein Scissor-Rechteck auf den 4:3-Bereich setzt und es danach wieder zurücksetzt. Das Direct3D-Device steht bei `0x736364` (Muster `A1 ? ? ? ? 8B 08 83 C4 04 57 6A 0E 50 FF 91 E4 00 00 00`). Der 3D-Hintergrund an den Seiten bleibt sichtbar, abgeschnitten wird nur, was das Frontend zeichnet.
+
 ## Grenzen
 
 - Das Menü zeigt weiter die alten Auflösungen (640x480 bis 1280x1024). Gerendert wird immer in der INI-Größe.
 - Das HUD steht mittig im 4:3-Bereich, nicht an den Bildrändern.
-- Einige Menü-Elemente gleiten beim Ein- und Ausblenden sichtbar über den Leinwandrand, und das Abdunkeln hinter Dialogen deckt den Rand nicht ganz ab. Verzerrt ist dabei nichts.
+- Mit `ClipMenu=1` endet auch das Abdunkeln hinter Dialogen an der 4:3-Kante. Mit `ClipMenu=0` sieht man stattdessen, was das Spiel neben der Leinwand parkt.
 - Bei 4:3 oder schmaler setzt das Plugin nur die Auflösung.
 - Die Maus im Menü ist umgestellt, aber noch nicht von Hand ausprobiert.
 
@@ -67,6 +71,7 @@ Mitgezogen werden:
 | `Width`, `Height` | 0 | Bildgröße, 0 = Desktop |
 | `FOV` | 1 | Hor+ |
 | `HUD` | 1 | Leinwand unverzerrt in der Mitte |
+| `ClipMenu` | 1 | Frontend auf den 4:3-Bereich begrenzen (nur mit `HUD=1`) |
 
 ## Anregung
 

@@ -15,7 +15,7 @@ Entfernen
 dinput8.dll und den Ordner scripts löschen. Das Spiel läuft dann wie vorher.
 
 Einstellungen (scripts\nfsu.ini)
-Enabled=0 schaltet den Fix ab. Width/Height: Bildgröße, 0 = Desktop. FOV=0: kein Hor+. HUD=0: Menü und HUD wieder gestreckt.
+Enabled=0 schaltet den Fix ab. Width/Height: Bildgröße, 0 = Desktop. FOV=0: kein Hor+. HUD=0: Menü und HUD wieder gestreckt. ClipMenu=0: Menüteile, die das Spiel neben dem 4:3-Bereich parkt, bleiben sichtbar.
 
 Logs
 xp-gamefixes-dinput8.log (Loader) und scripts\nfsu.log (Fix) neben dem Spiel, bei jedem Start neu.

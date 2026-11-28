@@ -6,6 +6,7 @@
 #include "core/pattern.h"
 
 #include <windows.h>
+#include <d3d9.h>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -290,10 +291,73 @@ bool applyHud(const WidescreenSettings& s) {
     return true;
 }
 
+// --- Menürand ------------------------------------------------------------------------------------
+// Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand (hereingleitende Texte, Marken).
+// Bei 4:3 endet dort der Bildschirm, mit der mittigen Leinwand werden sie im Rand sichtbar. Der Aufruf des
+// Frontend-Renderers (0x409ea5, call 0x4f0390, Argument in eax) geht deshalb über eine Hülle, die vorher ein
+// Scissor-Rechteck auf den 4:3-Bereich setzt. Der 3D-Hintergrund an den Seiten bleibt.
+IDirect3DDevice9** g_device = nullptr;
+void* g_feRender = nullptr;
+RECT g_clipRect = {};
+RECT g_savedRect = {};
+DWORD g_savedScissor = FALSE;
+
+void __stdcall clipOn() {
+    IDirect3DDevice9* device = *g_device;
+    if (device == nullptr) {
+        return;
+    }
+    device->GetRenderState(D3DRS_SCISSORTESTENABLE, &g_savedScissor);
+    device->GetScissorRect(&g_savedRect);
+    device->SetScissorRect(&g_clipRect);
+    device->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+}
+
+void __stdcall clipOff() {
+    IDirect3DDevice9* device = *g_device;
+    if (device == nullptr) {
+        return;
+    }
+    device->SetScissorRect(&g_savedRect);
+    device->SetRenderState(D3DRS_SCISSORTESTENABLE, g_savedScissor);
+}
+
+// Register und Flags wie beim Original-Aufruf, eax trägt das Argument des Renderers.
+__declspec(naked) void feRenderClipped() {
+    __asm {
+        pushad
+        call clipOn
+        popad
+        call dword ptr [g_feRender]
+        pushad
+        call clipOff
+        popad
+        ret
+    }
+}
+
+bool applyClip(const WidescreenSettings& s) {
+    uint8_t* callSite = findUnique("C6 06 01 E8 ? ? ? ? C6 06 00 A1");
+    uint8_t* deviceSite = findUnique("A1 ? ? ? ? 8B 08 83 C4 04 57 6A 0E 50 FF 91 E4 00 00 00");
+    if (callSite == nullptr || deviceSite == nullptr) {
+        return false;
+    }
+    callSite += 3;
+    g_device = reinterpret_cast<IDirect3DDevice9**>(static_cast<uintptr_t>(read<uint32_t>(deviceSite + 1)));
+    g_feRender = core::mem::branchTarget(callSite);
+    LONG margin = static_cast<LONG>(std::lround((s.width - s.height * 4.0f / 3.0f) / 2.0f));
+    g_clipRect = {margin, 0, s.width - margin, s.height};
+    core::mem::hookCall(callSite, reinterpret_cast<void*>(&feRenderClipped));
+    core::log::write("Menürand: Frontend-Renderer %08X über Hülle bei %08X, sichtbar x %ld bis %ld, Device-Zeiger %08X",
+                     addr(g_feRender), addr(callSite), g_clipRect.left, g_clipRect.right, addr(g_device));
+    return true;
+}
+
 Step g_steps[] = {
     {"Auflösung", applyResolution, false},
     {"Sichtfeld", applyFov, false},
     {"HUD", applyHud, false},
+    {"Menürand", applyClip, false},
 };
 
 }  // namespace
@@ -305,7 +369,8 @@ int applyWidescreen(const WidescreenSettings& s, bool lastTry) {
         if (step.done) {
             continue;
         }
-        if ((step.apply == applyFov && !s.fov) || (step.apply == applyHud && !s.hud)) {
+        if ((step.apply == applyFov && !s.fov) || (step.apply == applyHud && !s.hud) ||
+            (step.apply == applyClip && (!s.hud || !s.clipMenu))) {
             step.done = true;
             core::log::write("%s: per INI aus", step.name);
             continue;

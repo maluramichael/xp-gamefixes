@@ -60,13 +60,15 @@ void start() {
     }
     g_widescreen.fov = ini.getBool("Widescreen", "FOV", true);
     g_widescreen.hud = ini.getBool("Widescreen", "HUD", true);
+    g_widescreen.clipMenu = ini.getBool("Widescreen", "ClipMenu", true);
     if (g_widescreen.width * 3 <= g_widescreen.height * 4) {
         // 4:3 oder schmaler: Bild und HUD passen schon, nur die Auflösung setzen.
         g_widescreen.fov = false;
         g_widescreen.hud = false;
     }
-    core::log::write("Widescreen: %dx%d, FOV(Hor+)=%d, HUD=%d (INI %s)", g_widescreen.width, g_widescreen.height,
-                     g_widescreen.fov ? 1 : 0, g_widescreen.hud ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
+    core::log::write("Widescreen: %dx%d, FOV(Hor+)=%d, HUD=%d, ClipMenu=%d (INI %s)", g_widescreen.width,
+                     g_widescreen.height, g_widescreen.fov ? 1 : 0, g_widescreen.hud ? 1 : 0,
+                     g_widescreen.clipMenu ? 1 : 0, ini.exists() ? "gefunden" : "fehlt");
 
     if (!core::unpack::whenFound(onUnpacked, kProbe)) {
         core::log::write("Warten auf das Entpacken nicht möglich, nichts gepatcht");
