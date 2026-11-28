@@ -1,0 +1,26 @@
+Need for Speed Underground: Widescreen-Fix für Windows XP
+
+Was es tut
+Das Spiel läuft in der Auflösung des Desktops (oder der in scripts\nfsu.ini eingetragenen). Bei breitem Bild sieht man links und rechts mehr statt oben und unten weniger (Hor+). Menüs, HUD, Ladebilder und Videos stehen unverzerrt als 4:3 in der Mitte. Gepatcht wird nur im Speicher, Speed.exe auf der Platte bleibt, wie sie ist. Die Kopierschutz-Prüfung läuft wie vorher.
+
+Für Speed.exe 1.4 (md5 95a0cba2466306469a33171e34995d05). Bei einer anderen Version steht in scripts\nfsu.log, welche Stellen gefunden wurden.
+
+Installation
+In den Spielordner (neben Speed.exe) kopieren:
+  dinput8.dll           Loader, lädt die Plugins aus scripts\
+  scripts\nfsu.asi      der Fix
+  scripts\nfsu.ini      Einstellungen
+
+Entfernen
+dinput8.dll und den Ordner scripts löschen. Das Spiel läuft dann wie vorher.
+
+Einstellungen (scripts\nfsu.ini)
+Enabled=0 schaltet den Fix ab. Width/Height: Bildgröße, 0 = Desktop. FOV=0: kein Hor+. HUD=0: Menü und HUD wieder gestreckt.
+
+Logs
+xp-gamefixes-dinput8.log (Loader) und scripts\nfsu.log (Fix) neben dem Spiel, bei jedem Start neu.
+
+Grenzen
+Das Videomenü zeigt weiter die alten Auflösungen, gerendert wird immer in der eingestellten Größe. Das HUD steht mittig im 4:3-Bereich.
+
+Quelle: https://github.com/maluramichael/xp-gamefixes (games/nfsu/README.md erklärt jede Stelle).

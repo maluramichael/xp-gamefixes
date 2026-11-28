@@ -1,0 +1,73 @@
+# Need for Speed Underground: Widescreen
+
+Plugin `nfsu.asi` mit `nfsu.ini`, geladen von `dinput8.dll` (Loader aus `loader/`). Getestet am 28.11.2026 auf usagi (XP SP3, 1920x1080): Menü, Titel, Ladebild, Intro-Video und Rennen unverzerrt.
+
+## Ziel-Exe
+
+| | |
+|---|---|
+| Datei | `Speed.exe`, 4.057.802 Bytes |
+| md5 | `95a0cba2466306469a33171e34995d05` |
+| Version | 1.4.0 (steht im Titelbild) |
+| PE-Zeitstempel | `0x40072965` |
+| Schutz | SafeDisc 2 (Sektionen `stxt774`, `stxt371`), `.text` bis zum Start verschlüsselt |
+
+Die Muster wurden in einem Speicherabbild nach dem Entpacken gesucht (`tools/dumper`, Abbild nur zur Analyse, nicht im Repo). Adressen unten gelten für diese Exe; das Plugin sucht über Muster und schreibt ins Log, was es gefunden hat.
+
+## Wann gepatcht wird
+
+SafeDisc 2 beendet `Speed.exe` ohne Meldung, sobald Funktionen in `kernel32.dll` umgeleitet sind (auf usagi ausprobiert). Das Plugin setzt deshalb keinen einzigen Hook in System-DLLs. `core::unpack::whenFound` startet einen Thread, der jede Millisekunde prüft, ob der Anfang der Projektionsberechnung (Muster unten) im Code steht. Das ist etwa 1,2 s nach dem Laden der Fall, lange bevor das Spiel sein Fenster in der richtigen Größe anlegt.
+
+SafeDisc entschlüsselt in Etappen. Was beim ersten Versuch fehlt, wird alle 5 ms erneut gesucht, höchstens 30 s lang. Auf usagi saßen Auflösung und Sichtfeld nach 1,1 s, das HUD nach rund 4 s.
+
+Patches in `.text` (Konstanten, Sprung in einen Stub) duldet SafeDisc.
+
+## Was gepatcht wird
+
+### Auflösung
+
+`0x4086b0` setzt die Bildgröße: Breite als Argument auf dem Stack, Höhe in `esi`, beides landet in den Present-Parametern von Direct3D (`0x71a96c`) und in den globalen Bildschirmmaßen (`0x701034`). Alle sieben Aufrufer übergeben Konstanten: die fünf Menüauflösungen der Sprungtabelle in `0x408760` (640x480 bis 1280x1024) und zweimal 800x600. Dazu kommt die Vorgabe 800x600 vor der Sprungtabelle.
+
+Das Plugin findet die Funktion über ihren Anfang `53 8B 5C 24 08 57 33 C0 B9 0E 00 00 00 BF`, sucht alle `call` darauf und liest in den 24 Bytes davor `mov esi, Höhe` und `mov eax`/`push Breite`. Nur wenn genau die acht bekannten Auflösungen gefunden werden, schreibt es die Wunschgröße hinein. Egal was im Menü gewählt ist, das Spiel läuft dann in dieser Größe.
+
+### Sichtfeld (Hor+)
+
+Die Projektion (Muster `8B 45 58 DB 40 18 C7 44 24 20 00 00 80 3F DA 70 14 8B 45 04 83 F8 01`, Stelle `0x40ddd2`) rechnet so:
+
+- horizontaler Halbwinkel = FOV / 2
+- vertikaler Halbwinkel = horizontaler × Höhe / Breite des Viewports (`fild [eax+18h]`, `fidiv [eax+14h]`)
+- Matrix: `m00 = 1 / tan(h)` (bei `0x40debb`: `fdivr` mit der Konstante 1.0), `m11 = 1 / tan(v)`
+
+Bei 16:9 wird damit das Bild oben und unten kleiner (Vert-). Ein Stub ersetzt die drei Befehle an `0x40ddd2`. Für die Ansichten 1 und 4 (die Spieleransichten) multipliziert er das Verhältnis mit 0,75 × Seitenverhältnis, also auf den Wert von 4:3. Den Zähler vor `1/tan(h)` setzt er auf (4/3) / Seitenverhältnis. Vertikal sieht man damit genau so viel wie bei 4:3, horizontal mehr. Andere Ansichten (Rückspiegel, Reflexionen, Umgebungskarten) bekommen 1.0 und bleiben wie im Original. Der `fdivr` bei `0x40debb` (Muster `D8 3D ? ? ? ? D9 1F E8`) liest dafür statt der Konstante 1.0 eine Variable des Plugins.
+
+### HUD, Menüs, Ladebilder, Videos
+
+Menü und HUD sind auf eine Leinwand von 640x480 gezeichnet. `0x40bef1` rechnet `x × 0,003125 − 1` (also 2/640) in den Bildschirmraum, die Konstante steht bei `0x6cc914` (Muster `D9 40 10 8A B0 83 00 00 00 D8 0D`). Die Leinwandmitte 320.0 steht global bei `0x6cc910` (Muster `D9 45 FC D8 1D ? ? ? ? DF E0 F6 C4 41 75 0F`) und als Konstante an sechs Stellen im Frontend-Renderer um `0x4f2000`.
+
+Mit Skalierung 1 / Mitte und Mitte = 240 × Seitenverhältnis (426,67 bei 16:9) steht die Leinwand unverzerrt in der Mitte, links und rechts bleibt Rand. Vollbild-Videos sind Objekte dieser Leinwand und laufen dadurch ebenfalls 4:3 mit Rand.
+
+Mitgezogen werden:
+
+- **Rückspiegel:** das Viereck bei `0x409f26` (x 200 bis 440) wird um (Mitte − 320) verschoben.
+- **Maus im Menü:** 30 Stellen ziehen die Leinwandmitte (−320) von der Maus-X-Position (`0x70649c`) ab. Das Plugin ändert nur `add`/`lea` mit −320, vor denen in den 24 Bytes davor diese Adresse gelesen wird. Die Begrenzung der Mausposition (`0x4131a0`) fragt sonst `GetClientRect` ab; der Aufruf geht stattdessen an eine Funktion des Plugins, die 480 × Seitenverhältnis mal 480 liefert.
+
+## Grenzen
+
+- Das Menü zeigt weiter die alten Auflösungen (640x480 bis 1280x1024). Gerendert wird immer in der INI-Größe.
+- Das HUD steht mittig im 4:3-Bereich, nicht an den Bildrändern.
+- Einige Menü-Elemente gleiten beim Ein- und Ausblenden sichtbar über den Leinwandrand, und das Abdunkeln hinter Dialogen deckt den Rand nicht ganz ab. Verzerrt ist dabei nichts.
+- Bei 4:3 oder schmaler setzt das Plugin nur die Auflösung.
+- Die Maus im Menü ist umgestellt, aber noch nicht von Hand ausprobiert.
+
+## Einstellungen (`nfsu.ini`)
+
+| Schlüssel | Standard | |
+|---|---|---|
+| `Enabled` | 1 | 0 = Plugin tut nichts |
+| `Width`, `Height` | 0 | Bildgröße, 0 = Desktop |
+| `FOV` | 1 | Hor+ |
+| `HUD` | 1 | Leinwand unverzerrt in der Mitte |
+
+## Anregung
+
+Welche Werte ein Widescreen-Fix für NFSU anfassen muss, habe ich aus ThirteenAGs WidescreenFixesPack (alter NFSU-Fix vor dem 02.11.2026) gelernt. Muster, Stub, Maus-Regel und Code sind eigen und an der Exe oben ermittelt.

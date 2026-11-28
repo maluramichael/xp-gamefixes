@@ -15,6 +15,11 @@ using Callback = void (*)(const char* trigger);
 // trigger im Callback: Name der Funktion, deren Aufruf ausgelöst hat, oder "Thread".
 bool whenReady(Callback callback, const char* probe = nullptr);
 
+// Ohne jeden Hook: ein Thread sucht jede Millisekunde nach probe im Code-Abschnitt und ruft den
+// Callback (im eigenen Thread), sobald es auftaucht. Für Kopierschutz, der Hooks in System-DLLs
+// bemerkt (NFSU/SafeDisc 2 beendet sich dann). Pro Plugin nur whenReady oder whenFound.
+bool whenFound(Callback callback, const char* probe);
+
 // Für Tests: ist der Callback schon gelaufen?
 bool done();
 

@@ -55,6 +55,25 @@ Image imageOf(HMODULE module) {
     return image;
 }
 
+Range codeSection(HMODULE module) {
+    Range range;
+    Image image = imageOf(module);
+    if (!image.valid()) {
+        return range;
+    }
+    auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(image.base);
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS32*>(image.base + dos->e_lfanew);
+    IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        if (s[i].Characteristics & IMAGE_SCN_CNT_CODE) {
+            range.begin = image.base + s[i].VirtualAddress;
+            range.size = s[i].Misc.VirtualSize ? s[i].Misc.VirtualSize : s[i].SizeOfRawData;
+            break;
+        }
+    }
+    return range;
+}
+
 std::string fileMd5(const std::string& path) {
     std::string result;
     HANDLE file = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,

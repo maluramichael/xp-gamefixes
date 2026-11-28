@@ -30,6 +30,16 @@ struct Image {
 };
 Image imageOf(HMODULE module);
 
+// Erster Abschnitt mit Code (bei kopiergeschützten Exes der Spielcode, nicht der Schutz-Stub).
+struct Range {
+    uint8_t* begin = nullptr;
+    size_t size = 0;
+    bool contains(const void* p) const {
+        return p >= begin && p < begin + size;
+    }
+};
+Range codeSection(HMODULE module);
+
 // md5 einer Datei als 32 Hex-Zeichen, leer bei Fehler. CryptoAPI, gibt es auf XP.
 std::string fileMd5(const std::string& path);
 

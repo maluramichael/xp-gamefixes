@@ -6,7 +6,7 @@ Eigener Code. Idee nach ThirteenAGs [WidescreenFixesPack](https://github.com/Thi
 
 | Spiel | Fixes | Stand |
 |---|---|---|
-| Need for Speed Underground | Widescreen | geplant |
+| Need for Speed Underground (1.4) | Widescreen: Auflösung, Hor+, HUD/Menü/Videos unverzerrt | auf XP getestet, siehe `games/nfsu/README.md` |
 
 ## Bauen
 
