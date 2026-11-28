@@ -25,4 +25,5 @@ Das baut alle Projekte (Release, Win32, Toolset `v141_xp`), lässt die Tests (`b
 - `loader/`: ASI-Loader als Proxy-DLL (`dinput8.dll`, `dsound.dll`, `d3d9.dll`), lädt `scripts\*.asi`. Siehe `loader/README.md`.
 - `games/<Spiel>/`: ein Plugin (`.asi`) pro Spiel mit INI und README. `games/_test/` patcht nichts und schreibt nur ins Log, in welchem Prozess es geladen wurde.
 - `msvc/`: gemeinsame MSBuild-Einstellungen (statische Runtime, C++17, `/Zc:threadSafeInit-`, Subsystem 5.01).
-- `tools/`: Build und XP-Prüfung.
+- `tools/`: Build, XP-Prüfung, `package.ps1` (Loader + Plugins + `LIESMICH.txt` als Ordner und ZIP).
+- `tools/dumper/`: Analyse-Plugin, schreibt das Speicherabbild einer kopiergeschützten Exe, nachdem sie sich entpackt hat (für Ghidra, nie zum Starten). Anleitung in `tools/dumper/ANLEITUNG.txt`.

@@ -1,0 +1,31 @@
+xp-gamefixes Dumper für Need for Speed Underground (Analyse, nur auf usagi)
+
+Was es tut
+dinput8.dll (der xp-gamefixes-Loader) lädt scripts\dumper.asi. Das Plugin wartet, bis das Spiel ein Fenster zeigt, dann noch 15 Sekunden, und schreibt ein Speicherabbild von Speed.exe nach gamefixes-dump\1\ im Spielordner. 60 Sekunden später folgt ein zweites nach gamefixes-dump\2\. Am Spiel ändert es nichts, es liest nur.
+
+Wofür
+Speed.exe ist mit SafeDisc 2 verschlüsselt. Auf der Platte ist der Code nicht lesbar, erst im Speicher nach dem Entpacken. Das Abbild dient auf beast zur statischen Analyse (Ghidra) für den Widescreen-Fix.
+
+Nur zur Analyse. Das Abbild ist keine startbare Exe: nicht starten, nicht weitergeben, nicht einchecken.
+
+Installation (usagi, C:\Games\NFS Underground)
+1. Nachsehen, ob dort schon eine dinput8.dll oder ein Ordner scripts liegt. Falls ja: vorher sichern.
+2. dinput8.dll in den Spielordner (neben Speed.exe), scripts\dumper.asi und scripts\dumper.ini in den Unterordner scripts.
+3. Spiel über den Desktop-Starter starten (mountet NFSUDISK2 auf G:), bis ins Hauptmenü gehen und dort mindestens 90 Sekunden warten. Fertig ist es, wenn in scripts\dumper.log die Zeile "Fertig, 2 Abbilder" steht.
+4. Spiel beenden.
+
+Ergebnis einsammeln
+Nach \\192.168.2.5\public\xp-gamefixes\nfsu\dump\ kopieren:
+- gamefixes-dump\ mit den Ordnern 1 und 2 (je image.bin, rund 8 MB, dazu sections.txt und modules.txt)
+- scripts\dumper.log
+- xp-gamefixes-dinput8.log
+
+Prüfen
+In scripts\dumper.log muss beim Abbild "Code verändert, also entschlüsselt" stehen. Steht dort "UNVERÄNDERT", war SafeDisc noch nicht fertig: in scripts\dumper.ini DelaySeconds erhöhen (z. B. 60) und wiederholen.
+Startet das Spiel nicht oder bricht ab: xp-gamefixes-dinput8.log und scripts\dumper.log trotzdem mitnehmen, dort steht, wie weit es kam.
+
+Aufräumen
+dinput8.dll, xp-gamefixes-dinput8.log, scripts\dumper.asi, scripts\dumper.ini, scripts\dumper.log und gamefixes-dump\ aus dem Spielordner löschen (scripts\ nur, wenn es vorher nicht da war). Danach das Spiel einmal ohne Plugin starten und prüfen, dass es läuft wie vorher.
+
+Einstellungen (scripts\dumper.ini)
+Enabled, DelaySeconds, Count (Anzahl Abbilder), IntervalSeconds, FallbackSeconds (ohne Fenster trotzdem nach so vielen Sekunden), Folder (anderer Zielordner).
