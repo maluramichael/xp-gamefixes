@@ -1,6 +1,6 @@
 # Die Schlacht um Mittelerde: Auflösung
 
-Plugin `bfme.asi` mit `bfme.ini`, geladen von `dinput8.dll` (Loader aus `loader/`). Stand 28.11.2026, getestet auf usagi (XP SP3, 1920x1080): Breitbild-Auflösungen in den Optionen, Kamera Hor+, Oberfläche und Menüs unverzerrt als 4:3 in der Mitte mit passender Maus, Videos, Titel- und Ladebilder unverzerrt, Intros übersprungen. Jeder Teil lässt sich in `bfme.ini` abschalten.
+Plugin `bfme.asi` mit `bfme.ini`, geladen von `dinput8.dll` (Loader aus `loader/`). Stand 28.11.2026, getestet auf usagi (XP SP3, 1920x1080): Breitbild-Auflösungen in den Optionen, Kamera Hor+, Oberfläche und Menüs unverzerrt als 4:3 in der Mitte mit passender Maus, Palantir im Spiel am linken Bildrand, Videos, Titel- und Ladebilder unverzerrt, Intros übersprungen. Jeder Teil lässt sich in `bfme.ini` abschalten.
 
 ## Ziel-Exe
 
@@ -60,7 +60,7 @@ Das Plugin ersetzt die Funktion ganz (`jmp` am Anfang auf eine eigene Funktion m
 
 ### Oberfläche 4:3 mittig (`HUD`)
 
-HUD (Palantir), Spezialfähigkeiten und alle Menüs sind APT-Filme (Flash) auf einer Bühne von 1024x768. Das Spiel stellt APT eine Callback-Tabelle bereit (`0x1337828`). Der Eintrag `0xb833e0` setzt die Wurzel-Matrix (`a, b, c, d, tx, ty` bei `0x130692c`) und multipliziert sie mit `scaleX = Bildbreite / 1024` (`0x12bb86c`) und `scaleY = Bildhöhe / 768` (`0x12bb870`), getrennt je Achse. Bei 16:9 wird alles in die Breite gezogen, der Palantir wird zur Ellipse.
+HUD (Palantir), Spezialfähigkeiten und alle Menüs sind APT-Filme (Flash) auf einer Bühne von 1024x768. Das Spiel stellt APT eine Callback-Tabelle bereit (`0x1337828`). Der Eintrag `0xb833e0` wird bei jeder Änderung des APT-Matrixstapels mit der vollen, verketteten Matrix gerufen (aus `0xcd2e00` und `0xcd2cc0`), legt sie ab (`a, b, c, d, tx, ty` bei `0x130692c`) und multipliziert sie mit `scaleX = Bildbreite / 1024` (`0x12bb86c`) und `scaleY = Bildhöhe / 768` (`0x12bb870`), getrennt je Achse. Bei 16:9 wird alles in die Breite gezogen, der Palantir wird zur Ellipse.
 
 Das Plugin leitet den Callback um, ruft das Original und setzt danach `scaleX = scaleY`, rechnet `a`, `c` und `tx` neu und verschiebt `tx` um den Rand `(Bildbreite − 1024 × scaleY) / 2` (bei 1920x1080: 240 Pixel). Muster: Funktionsanfang `8B 44 24 04 8B 08 89 0D ?? ?? ?? ?? 8B 50 04 89 15 …`, die Skalen und der Cache-Schlüssel aus dem Vergleich mit der gemerkten Bildgröße (`A1 ?? ?? ?? ?? 8B 74 24 28 …`, Skala bei +66), die Bildgröße aus `0xd02170`.
 
@@ -81,6 +81,24 @@ Bewusst nicht gepatcht ist `MoveRadarPing`, weil unklar ist, ob dort der Rand sc
 ### Oberfläche beschneiden (`ClipUI`)
 
 Mit gleicher Skala bleiben links und rechts 240 Pixel frei. APT parkt dort Teile, die bei 4:3 außerhalb des Bildes liegen (zum Beispiel grüne Platzhalter im Optionsmenü). Alle APT-Zeichnungen laufen durch `0xb8ac20` (vtable `+0x1C` von `TheAptPlayer`): Rahmen-Anfang bei +0x11, Zeichnen, Rahmen-Ende bei +0x1D, beide `cdecl` ohne Argumente. Das Plugin hängt sich an beide Aufrufe und setzt dazwischen ein D3D9-Scissor-Rechteck auf den 4:3-Bereich (`SetScissorRect`, `D3DRS_SCISSORTESTENABLE`). Das Device holt es aus der Hülle um `SetViewport` (`0xd043b0`, globaler Zeiger `0x1340534`). Die Spielwelt ist zu diesem Zeitpunkt schon gezeichnet und bleibt in voller Breite.
+
+### Befehlsring (`HUD`)
+
+Der Ring aus runden Knöpfen um ein gewähltes Gebäude (Bauplätze, Helden in der Zitadelle) ist weder APT noch ein eigenes Bild, sondern besteht aus den Befehlsknöpfen der ControlBar (`ControlBar.wnd:ButtonCommand%02d`). Ein Layout-Objekt (`ControlBar+0x2F0`) setzt sie jeden Frame um das Objekt. `0x8b1c80` rechnet beim Öffnen Knopfbreite `W × 0,046875` und Knopfhöhe `H × 0,0625`, bei 1920x1080 also 90x67: oval. Der Radius hängt nur an der Breite, der Kreis selbst bleibt rund.
+
+Das Plugin lässt die Breite aus der Höhe rechnen: im Muster `8B 0D ?? ?? ?? ?? 8B 11 FF 52 2C …` wird `call [edx+2Ch]` (Breite) zu `call [edx+30h]` (Höhe), und der Faktor zeigt auf die 0,0625 der Höhe. Die Knöpfe werden 67x67 wie bei 1440x1080. Die Klickfläche ist das Fensterrechteck des Knopfs und wird gleich mit kleiner.
+
+### Palantir und Banner am linken Rand (`EdgeLeft`)
+
+Im Spiel sitzt der Palantir bei Breitbild ganz links am Bildrand statt am Rand des 4:3-Bereichs, der Rest (Spezialfähigkeiten, Dialoge) bleibt in der Mitte. `Palantir.apt` enthält außer Kugel, Minikarte und Befehlsring auch Heldenleiste, Kräfte-Spalte und Hilfebox. Die wandern mit, ihre Lage zum Palantir bleibt also wie im Original.
+
+APT legt jeden Film in eine von 12 Ebenen (`_level0` bis `_level11`). Die Ebenen-Wurzel ist ein Objekt ohne Eltern (`[obj+0x4C] == 0`, Ebene bei `[obj+8]`) mit eigener Matrix ab `[obj+0x10]`, `tx` bei `[obj+0x20]` in Bühnenpunkten. APT rechnet diese Matrix beim Zeichnen (`0xcbda00`), in die Knopfliste für den Treffertest, in die Bounds und in `_xmouse` ein. Auch die Minikarte folgt ihr: Radar, Kugelvideo und Porträt sind Extern-Objekte, deren Bildschirmrechteck aus derselben Matrix kommt.
+
+- Die Zeichenliste `0xcbdbb0` lädt die Zeichenfunktion mit `mov ebp, <adresse>` (Muster `F6 05 ?? ?? ?? ?? 04 BD ?? ?? ?? ?? 75 05 BD`, Operanden bei +0x08 und +0x0F). Das Plugin trägt dort eigene Funktionen ein. Ist das Objekt die Wurzel einer Ebene, deren Slot in `TheAptPlayer` (`player + 0xA8 + Ebene × 0x14`, Name als AsciiString) `Palantir.apt` oder `BannerUI.apt` heißt, wird `tx` um `−Rand / scaleY` verschoben (−170,67 bei 1920x1080) und bleibt so stehen.
+- Die Maus kommt bei APT als `(x << 15 | y) << 2` an und wird mit `shr eax,11h` zerlegt (Muster `8B C7 C1 EF 02 8B CF 81 E1 FF 7F 00 00 C1 E8 11`). Ein Klick links der Bühne würde zu x ≈ 32600. Solange eine Rand-Ebene zu sehen ist, macht das Plugin daraus `sar` (ein Byte, `E8` → `F8`). Im Hauptmenü bleibt es beim Original, damit dort links geparkte, unsichtbare Knöpfe nicht erreichbar werden.
+- `ClipUI` öffnet den Scissor nur für diese Ebenen bis zum linken Rand. APT sammelt Dreiecke und zeichnet erst beim Zustandswechsel, darum leert das Plugin vorher und nachher den Puffer (`0xb8bd40`, thiscall auf dem Renderer `[0x1306954]`).
+
+Auf usagi geprüft: Palantir bündig links, Klick in die Minikarte setzt den Sichtrahmen an die Stelle, der Kräfte-Knopf (jetzt bei Bildschirm-x 184, früher außerhalb der Bühne) öffnet die Spezialfähigkeiten, Tooltips im Befehlsring erscheinen.
 
 ### Videos (`Videos`)
 

@@ -42,8 +42,8 @@ const size_t kViewPlaneMax = 0xE4; // Vector2 ViewPlane.Max (x, y)
 const size_t kFrustumValid = 0x100;  // bool FrustumValid
 const float kFourByThree = 4.0f / 3.0f;
 
-// Oberfläche (APT/Flash, Bühne 1024x768): Callback des Spiels für APT, setzt die Wurzel-Matrix
-// (a, b, c, d, tx, ty) aus dem Argument und multipliziert sie mit scaleX = Bildbreite/Bühnenbreite und
+// Oberfläche (APT/Flash, Bühne 1024x768): Callback des Spiels für APT, gerufen bei jeder Änderung des
+// APT-Matrixstapels (0xcd2e00, 0xcd2cc0), setzt die aktuelle Matrix (a, b, c, d, tx, ty) aus dem Argument und multipliziert sie mit scaleX = Bildbreite/Bühnenbreite und
 // scaleY = Bildhöhe/Bühnenhöhe, getrennt je Achse: bei 16:9 wird alles in die Breite gezogen.
 // Anfang der Funktion (kopiert die Matrix in globale Variablen):
 const char kUiRootStart[] = "8B 44 24 04 8B 08 89 0D ?? ?? ?? ?? 8B 50 04 89 15 ?? ?? ?? ?? 8B 48 08 89 0D";
@@ -309,6 +309,15 @@ const char kIntroMovies[] = "8B 0D ?? ?? ?? ?? 8A 81 B6 0B 00 00 84 C0 0F 84";
 // im Rand zu sehen wären. Alle APT-Zeichnungen laufen durch TheAptPlayer vtable +0x1C (0xb8ac20):
 // call Rahmen-Anfang (+0x11), Zeichnen, call Rahmen-Ende (+0x1D), beide cdecl ohne Argumente. Die Welt
 // ist da schon gezeichnet. Zwischen Anfang und Ende gilt ein D3D9-Scissor-Rechteck auf den 4:3-Bereich.
+// Befehlsring um ein gewähltes Objekt (ControlBar-Knöpfe, Layout 0x8b1c80): Knopfbreite = W * 0.046875,
+// Knopfhöhe = H * 0.0625, Radius aus der Breite. Bei 16:9 werden die runden Knöpfe oval. Breite wie die
+// Höhe rechnen: getWidth (+2Ch) wird getHeight (+30h), der Faktor zeigt auf die 0.0625 der Höhe.
+// Klickfläche ist das Fensterrechteck, sie folgt mit.
+const char kRadialSize[] =
+    "8B 0D ?? ?? ?? ?? 8B 11 FF 52 2C 85 C0 89 44 24 1C DB 44 24 1C 7D 06 D8 05 ?? ?? ?? ?? D8 0D ?? ?? ?? ?? "
+    "E8 ?? ?? ?? ?? 89 46 28 8B 0D ?? ?? ?? ?? 8B 01 FF 50 30 85 C0 89 44 24 1C DB 44 24 1C 7D 06 D8 05 ?? ?? ?? ?? "
+    "D8 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 46 2C";
+
 const char kAptPass[] =
     "53 8A 1D ?? ?? ?? ?? 56 8B F1 C6 05 ?? ?? ?? ?? 00 E8 ?? ?? ?? ?? 8B CE E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 5E 88 1D";
 const size_t kAptPassBegin = 0x11;
@@ -652,6 +661,14 @@ void patchUi() {
     patchCalls("Region-Popup-x", kRegionPopup, 2, kRegionPopupAt, 5, reinterpret_cast<const void*>(&uiRegionX));
     patchCalls("Ebenen-Fensterbreite", kLayerWindow, 1, kLayerWindowAt, 8,
                reinterpret_cast<const void*>(&uiLayerWidth));
+    if (uint8_t* radial = findOne(kRadialSize)) {
+        uint8_t getHeight = 0x30;
+        core::mem::write(radial + 0x0A, &getHeight, 1);
+        core::mem::write(radial + 0x1F, radial + 0x4A, 4);
+        core::log::write("Oberfläche: Befehlsring rund (Knopfbreite aus der Höhe) bei %p", radial);
+    } else {
+        core::log::write("Oberfläche: Befehlsring nicht eindeutig gefunden, bleibt gestreckt");
+    }
     // Anfang und Ende des APT-Durchgangs: für ClipUI und für das Maus-Byte von EdgeLeft.
     if (g_clipUi || g_edgeLeft) {
         uint8_t* pass = findOne(kAptPass);

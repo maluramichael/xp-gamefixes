@@ -1,7 +1,7 @@
 Die Schlacht um Mittelerde: Breitbild-Fix für Windows XP
 
 Was es tut
-Optionen bietet alle Auflösungen ab 800 Pixel Breite an, nicht nur 4:3, also auch 1920x1080 (danach die Nachfrage des Spiels bestätigen, sonst springt es zurück). Bei breitem Bild sieht man im Spiel links und rechts mehr statt oben und unten weniger (Hor+). Palantir, Spezialfähigkeiten und alle Menüs bleiben unverzerrt als 4:3 in der Mitte, Maus, Tooltips und Schriftgröße passen dazu. Videos, Titel- und Ladebilder laufen unverzerrt mit schwarzen Rändern. Die Intro-Videos werden übersprungen.
+Optionen bietet alle Auflösungen ab 800 Pixel Breite an, nicht nur 4:3, also auch 1920x1080 (danach die Nachfrage des Spiels bestätigen, sonst springt es zurück). Bei breitem Bild sieht man im Spiel links und rechts mehr statt oben und unten weniger (Hor+). Spezialfähigkeiten und alle Menüs bleiben unverzerrt als 4:3 in der Mitte, der Palantir sitzt im Spiel am linken Bildrand. Maus, Tooltips und Schriftgröße passen dazu. Videos, Titel- und Ladebilder laufen unverzerrt mit schwarzen Rändern. Die Intro-Videos werden übersprungen.
 
 Gepatcht wird nur im Speicher, game.dat auf der Platte bleibt, wie sie ist. Die Kopierschutz-Prüfung läuft wie vorher.
 
@@ -24,6 +24,7 @@ HUD              Oberfläche und Menüs 4:3 in der Mitte (aus: in die Breite gez
 ClipUI           Oberfläche nur im 4:3-Bereich zeichnen (aus: Reste neben der Mitte sichtbar)
 Videos           Videos, Titel- und Ladebilder unverzerrt
 SkipIntro        Intro-Videos überspringen
+EdgeLeft         Palantir und Banner im Spiel am linken Bildrand (aus: im 4:3-Bereich)
 
 Bekannt
 Die Ladebildschirme für LAN- und Online-Spiele bleiben in die Breite gezogen.
