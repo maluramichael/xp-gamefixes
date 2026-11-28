@@ -3,7 +3,8 @@
 #   pwsh -File tools\usagi.ps1 start "<Verknüpfung.lnk>"         Spiel über seinen Desktop-Starter starten
 # xpctl liegt im homelab-Repo, der Schlüssel unter ~/.config/xpctl/key. Alle Befehle: tools\usagi.ps1 --help
 # Auf dem Mac stattdessen: XPCTL_HOST=192.168.2.20 ~/development/projects/xpctl/client/xpctl.py ...
-param([Parameter(ValueFromRemainingArguments)][string[]]$Rest)
+# Kein param()-Block: mit [Parameter] wird das Skript "advanced" und PowerShell liest --out als -OutVariable
+$Rest = [string[]]$args
 $ErrorActionPreference = "Stop"
 $env:XPCTL_HOST = "192.168.2.20"
 $env:PYTHONIOENCODING = "utf-8"
