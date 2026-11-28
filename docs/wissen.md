@@ -27,6 +27,8 @@ Belegte Erkenntnisse aus der Arbeit an diesem Repo. Neues hier eintragen, sobald
 - Analyse auf beast: `uv run --no-project python -I tools/analysis/retool.py` mit `find`, `calls`, `xrefs`, `strings`, `dis`, `read`, `diff`, `sections`, `big`. `dis` nutzt `objdump` aus WinLibs (liegt im PATH).
 - Ghidra headless liegt unter `C:\tools\ghidra_12.1.4_PUBLIC` (für größere Analysen), REA-Skill ebenfalls verfügbar.
 - Vorgehen, das bei NFSU funktioniert hat: WFP-Muster (oder andere Quellen) nur als Suchhilfe im Abbild suchen, Stelle disassemblieren, Konstanten lesen, verstehen, dann eigene, längere Muster schreiben und in beiden Abbildern auf Eindeutigkeit prüfen. Regeln statt pauschaler Muster (Beispiel: nur die −320, vor denen die Maus-X-Adresse gelesen wird).
+- Jede gefundene Adresse kommt mit Namen nach `games/<spiel>/symbols.txt` (Format `Name 0xADRESSE f|l`, für Ghidras ImportSymbolsScript gedacht), Sackgassen in die README des Spiels. Michael will das Wissen sammeln, um später vielleicht ein Spiel komplett zu reverse-engineeren (28.11.2026).
+- Größere Suchen parallel mit mehreren Agenten, je ein Ansatz pro Agent (z. B. von der Skript-Seite und von der Eingabe-Seite her), alle nur lesend auf den Abbildern, usagi steuert nur die Hauptsitzung.
 - Texte in Menüs stehen oft nicht in der Exe, sondern in Datenpaketen; tauschen lassen sie sich beim Zeichnen (Aufruf der Schriftfunktion über eine Hülle).
 - Windows 10/11 trägt beim Laden die echte Basis ins `ImageBase`-Feld des Speicherkopfs ein; XP nicht. Abbilder von beast-Tests weichen dort von der Datei ab.
 

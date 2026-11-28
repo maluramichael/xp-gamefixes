@@ -47,6 +47,11 @@ Fremden Code nur lesen, nie übernehmen. Community-Patches dürfen auf usagi, we
 | `diff IMAGE1 IMAGE2` | was sich zwischen zwei Abbildern noch ändert (nicht patchen) |
 | `big DATEI.big` | Inhalt von SAGE-Archiven |
 
+**Alles Gefundene festhalten** (Michael 28.11.2026: Ziel ist, irgendwann ein Spiel komplett reverse-engineeren zu können):
+- `games/<spiel>/symbols.txt`: jede benannte Adresse, eine Zeile `Name 0xADRESSE f|l` (f = Funktion, l = Stelle/Variable). Das ist das Format von Ghidras `ImportSymbolsScript.py` (Annahme, beim ersten Import prüfen). Nur belegte Adressen, Funktionsanfänge an der `cc`-Füllung prüfen.
+- `games/<spiel>/README.md`: was die Stellen tun, Muster, und auch Sackgassen (was untersucht wurde und nicht passt), damit niemand sie zweimal sucht.
+- Notizen von Agenten liegen in `.local/<spiel>/notes-*.md` (nicht im Repo, weil sie Abbild-Details enthalten). Belegtes daraus in `symbols.txt` und README übernehmen.
+
 Vorgehen: Fremde Muster nur als Suchhilfe nutzen, Stelle disassemblieren, Konstanten und Aufrufer verstehen. Dann eigene Muster schreiben und in beiden Abbildern auf genau die erwartete Trefferzahl prüfen. Lieber Regeln als pauschale Muster (Beispiel NFSU-Maus: nur `-320`, vor dem die Maus-X-Adresse gelesen wird). Größere Analysen: Ghidra headless (`C:\tools\ghidra_12.1.4_PUBLIC`) oder REA-Skill.
 
 ## 5. Plugin bauen
