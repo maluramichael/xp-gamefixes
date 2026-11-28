@@ -62,6 +62,18 @@ Mitgezogen werden:
 
 Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand, etwa hereingleitende Texte und rote Marken. Bei 4:3 endet dort der Bildschirm, mit der mittigen Leinwand würden sie im Rand sichtbar. Bei `0x409ea5` ruft das Spiel den Frontend-Renderer (`call 0x4f0390`, Argument in `eax`, Muster `C6 06 01 E8 ? ? ? ? C6 06 00 A1`). Dieser Aufruf geht über eine Hülle, die vorher ein Scissor-Rechteck auf den 4:3-Bereich setzt und es danach wieder zurücksetzt. Das Direct3D-Device steht bei `0x736364` (Muster `A1 ? ? ? ? 8B 08 83 C4 04 57 6A 0E 50 FF 91 E4 00 00 00`). Der 3D-Hintergrund an den Seiten bleibt sichtbar, abgeschnitten wird nur, was das Frontend zeichnet.
 
+### Startvideos überspringen (`SkipIntro`)
+
+Beim ersten Frontend-Start baut der BootFlowManager (Zeiger bei `0x735df8`, Konstruktor `0x4de1e0`) aus einer Tabelle von Paketnamen eine Liste. In der hier aktiven Tabelle (`0x6fa1bc`) stehen DiscErrorPC, LS_EAlogo, LS_THXMovie, LS_Disclaimer_PC, LS_IntroFMV, LS_Splash_PC (Titelbild) und MU_UG_NEwOrLoad_PC2 (Profil). Die Tabelle für Region 0/5 (`0x6fa1a4`) hat LS_PSAMovie statt THX und Disclaimer. EA-Logo und THX lassen sich mit keiner Taste abbrechen.
+
+Das Plugin kürzt beide Tabellen auf DiscErrorPC, Titelbild und Profil und setzt das Schleifenende (`cmp edi, imm32`, Muster `83 C7 04 81 FF ?? ?? ?? ?? 89 46 04 …`) passend. DiscErrorPC bleibt Eintrag 0: Nur dann führt der Konstruktor die Disc-Prüfung aus, sie läuft also wie im Original. `.data` ist bis zum Entpacken ebenfalls verschlüsselt. Geschrieben wird erst, wenn die Namen in der Tabelle stimmen, und nur, solange der Manager noch nicht gebaut ist.
+
+Titelbild (`0x4df482`) und Hauptmenü (`0x4b36a4`) springen nach 30 s Leerlauf ins Intro. Ohne Intro in der Liste würde der Sprung vom Titelbild ins Leere laufen und am Filmende abstürzen. Beide `jnz` werden darum `jmp`, das Leerlauf-Intro entfällt.
+
+Verworfen: das Intro in der Liste lassen und es beim ersten Takt (`0xc98356ba`) weiterschalten lassen. Auf usagi landete NFSU dann nach dem Profil nicht im Hauptmenü, sondern wieder im Profil.
+
+Ergebnis auf usagi: Titelbild nach etwa 15 s (mit Einhängen der Disc), Hauptmenü nach zwei Enter. Auf dem Titelbild fehlt die Einblendung des Musiktitels, die im Original nach dem Intro kommt. Ob es dort still ist, ist nicht angehört.
+
 ## Grenzen
 
 - Die Liste hat weiter fünf Punkte. Der fünfte wird zur Wunschgröße, 1280x1024 gibt es dann nicht mehr.
@@ -79,6 +91,7 @@ Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand, etwa h
 | `FOV` | 1 | Hor+ |
 | `HUD` | 1 | Leinwand unverzerrt in der Mitte |
 | `ClipMenu` | 1 | Frontend auf den 4:3-Bereich begrenzen (nur mit `HUD=1`) |
+| `SkipIntro` | 1 | EA-Logo, THX, Hinweis und Intro-Film beim Start auslassen |
 
 ## Anregung
 

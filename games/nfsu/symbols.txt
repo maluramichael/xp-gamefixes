@@ -22,3 +22,12 @@ d3dDevice 0x00736364 l
 selectListLabel 0x004151c0 f
 menuTextDrawCall 0x004f27bf l
 fontDrawText 0x004f48b0 f
+BootFlowManager 0x00735df8 l
+BootFlowManager_ctor 0x004de1e0 f
+BootFlowManager_next 0x004de4a0 f
+BootFlowManager_jumpTo 0x004de520 f
+bootTableRegion05 0x006fa1a4 l
+bootTable 0x006fa1bc l
+SplashScreen_handler 0x004df400 f
+IntroFmvScreen_handler 0x004de9f0 f
+MainMenu_idleAttract 0x004b369f l
