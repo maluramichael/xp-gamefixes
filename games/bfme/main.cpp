@@ -170,21 +170,48 @@ void __fastcall movieFit(void* display, void*) {
     }
 }
 
-// Normierte Rechtecke auf den 4:3-Bereich in der Mitte beziehen (wie die Oberfläche), y unverändert.
-void __fastcall movieSetRect(void* display, void*, float nx0, float ny0, float nx1, float ny1) {
+// Normierte x-Werte auf den 4:3-Bereich in der Mitte beziehen (wie die Oberfläche), y unverändert.
+struct Area43 {
+    float x, w, h;
+};
+
+Area43 area43(void* display) {
     float screenW = static_cast<float>(callSize(display, 0x2C));
     float screenH = static_cast<float>(callSize(display, 0x30));
-    float w = screenW;
-    float x = 0.0f;
+    Area43 a = {0.0f, screenW, screenH};
     if (screenW * 3.0f > screenH * 4.0f * 1.01f) {
-        w = screenH * 4.0f / 3.0f;
-        x = (screenW - w) * 0.5f;
+        a.w = screenH * 4.0f / 3.0f;
+        a.x = (screenW - a.w) * 0.5f;
     }
+    return a;
+}
+
+void __fastcall movieSetRect(void* display, void*, float nx0, float ny0, float nx1, float ny1) {
+    Area43 a = area43(display);
     float* r = movieRect(display);
-    r[0] = x + nx0 * w;
-    r[1] = ny0 * screenH;
-    r[2] = x + nx1 * w;
-    r[3] = ny1 * screenH;
+    r[0] = a.x + nx0 * a.w;
+    r[1] = ny0 * a.h;
+    r[2] = a.x + nx1 * a.w;
+    r[3] = ny1 * a.h;
+}
+
+// Bildebenen des Displays (Titelbild "TitleScreenLogo", Karten-Ladebild mit Rahmen, Standbild hinter
+// dem Hauptmenü): Layer::set 0x80d820, thiscall auf der Ebene, ret 1Ch. Ebene: +0 Image*, +4..+10h
+// x0, y0, x1, y1 in Pixeln, +14h Modus. Das Original rechnet W*nx und H*ny, also gestreckt.
+const char kLayerSet[] =
+    "8B 44 24 08 56 8B 74 24 08 57 8B F9 89 07 8B 16 8B CE FF 52 2C 85 C0 89 44 24 10 DB 44 24 10 "
+    "7D 06 D8 05 ?? ?? ?? ?? D8 4C 24 14 8B CE D9 5F 04";
+
+void __fastcall layerSet(uint8_t* layer, void*, void* display, void* image, float nx0, float ny0, float nx1,
+                         float ny1, int mode) {
+    Area43 a = area43(display);
+    float* r = reinterpret_cast<float*>(layer + 4);
+    *reinterpret_cast<void**>(layer) = image;
+    r[0] = a.x + nx0 * a.w;
+    r[1] = ny0 * a.h;
+    r[2] = a.x + nx1 * a.w;
+    r[3] = ny1 * a.h;
+    *reinterpret_cast<int*>(layer + 0x14) = mode;
 }
 
 // Schriftgröße: GlobalLanguage::adjustFontSize (0x839000) rechnet floor(pt * xRes / 1024) mit
@@ -384,6 +411,14 @@ void patchVideos() {
     core::mem::hookJump(fit, reinterpret_cast<const void*>(&movieFit));
     core::mem::hookJump(rect, reinterpret_cast<const void*>(&movieSetRect));
     core::log::write("Videos: Einpassen bei %p und setMovieRect bei %p ersetzt", fit, rect);
+    std::vector<uint8_t*> layer = core::findInModule(GetModuleHandleA(nullptr), core::Pattern(kLayerSet), 2);
+    if (layer.size() != 1) {
+        core::log::write("Ladebilder: Layer::set nicht eindeutig (%u Treffer), bleiben gestreckt",
+                         static_cast<unsigned>(layer.size()));
+        return;
+    }
+    core::mem::hookJump(layer[0], reinterpret_cast<const void*>(&layerSet));
+    core::log::write("Ladebilder: Layer::set bei %p ersetzt (Titel- und Ladebild 4:3)", layer[0]);
 }
 
 float& field(void* camera, size_t offset) {
