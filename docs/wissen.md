@@ -58,4 +58,11 @@ Deutsche Retail 1.00 auf usagi (`game.dat` md5 `ac060179d58166169524ba965e421ce1
 - Engine laut Generals-Quelle (an `game.dat` noch nicht geprüft): Moduslisten lassen nur 4:3 durch (Verhältnis 1,332 bis 1,334, `W3DDisplay::getDisplayModeCount/Description`), `Resolution = B H` in `Options.ini` wird ungeprüft übernommen; Kamera hält 50° horizontal (Vert-); WND-Oberfläche wird je Achse gestreckt; Vollbildvideos ebenso. Optionsmenü setzt unbekannte Werte beim Bestätigen auf 800x600 zurück.
 - `Options.ini`: `%APPDATA%\Meine Die Schlacht um Mittelerde-Dateien\` (usagi: `C:\Documents and Settings\Michael\Application Data\...`).
 - Seit 28.11.2026 auf usagi **1.03 deutsch**: `game.dat` 17.945.597 B, 2005-11-28, md5 `20fd2630f5fc89dd91b621575a2dff38`, weiter SafeDisc 2. Der Patch ändert u. a. `game.dat`, `INI.big`, `Maps.big`, `Bases.big`, `asset.dat` und legt `_patch10x.big`/`_germanpatch10x.big` an; `lotrbfme.exe` bleibt. Sicherung von 1.00 und Profil: `C:\Games\_backup\bfme-1.00-vor-patch103`.
-- Bedienung per xpctl: Mausklicks wirken im Menü (Windows-Cursor), Escape überspringt die Logo-Videos. Gefecht verlangt beim ersten Mal ein Spielerprofil.
+- Bedienung per xpctl: Mausklicks wirken im Menü (Windows-Cursor), Escape überspringt die Logo-Videos (zu viele Escape öffnen den Beenden-Dialog). Gefecht verlangt beim ersten Mal ein Spielerprofil (`type` tippt den Namen); auf usagi gibt es seit 28.11.2026 das Profil "Michael".
+- Nach "Änderungen übernehmen" mit neuer Auflösung fragt das Spiel, ob sie bleiben soll. Ohne Klick springt es nach einigen Sekunden zurück und `Options.ini` bleibt unverändert (28.11.2026, Michael hat es bemerkt).
+- Klickketten ohne Screenshot dazwischen gehen schief, weil Menüs unterschiedlich lange laden (ein Klick landete im Optionsmenü). Nach jedem Klick `ping` oder kurz warten und Bild prüfen.
+- Plugin `games/bfme`: Auflösungsliste und Hor+ (siehe `games/bfme/README.md`, dort auch der Befund zur APT-Oberfläche).
+
+### Falle im Bash-Werkzeug auf beast
+
+Der rtk-Hook schreibt Bash-Kommandos um und wertet dabei Backslash-Folgen in Heredocs und Strings aus: aus `\b` wurde ein Rückschritt-Zeichen (in `docs/usagi-spiele.md`, einem Kanboard-Kommentar und einer LIESMICH), aus `\\` + Zeilenende fiel der Umbruch weg. Texte mit Windows-Pfaden mit dem Write-Werkzeug schreiben oder in Python `chr(92)` benutzen, danach auf Steuerzeichen prüfen (`grep -c $'\b'`).

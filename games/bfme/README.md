@@ -1,6 +1,6 @@
 # Die Schlacht um Mittelerde: Auflösung
 
-Plugin `bfme.asi` mit `bfme.ini`, geladen von `dinput8.dll` (Loader aus `loader/`). Stand 28.11.2026, getestet auf usagi (XP SP3, 1920x1080): Auflösungsliste und Kamera fertig, Oberfläche (HUD, Menüs) und Videos noch gestreckt.
+Plugin `bfme.asi` mit `bfme.ini`, geladen von `dinput8.dll` (Loader aus `loader/`). Stand 28.11.2026, getestet auf usagi (XP SP3, 1920x1080): Auflösungsliste fertig, Kamera Hor+ im Gefecht sichtbar richtig (Auswahl am Bildrand noch zu prüfen), Oberfläche (HUD, Menüs) und Videos noch gestreckt.
 
 ## Ziel-Exe
 
@@ -60,7 +60,10 @@ Das Plugin ersetzt die Funktion ganz (`jmp` am Anfang auf eine eigene Funktion m
 
 ## Noch offen
 
-- **Oberfläche:** HUD (Palantir), Spezialfähigkeiten, Menüs sind APT-Filme (Flash) und werden auf die volle Breite gestreckt, Kreise werden zu Ellipsen.
+- **Oberfläche:** HUD (Palantir), Spezialfähigkeiten, Menüs sind APT-Filme (Flash) und werden auf die volle Breite gestreckt, Kreise werden zu Ellipsen. Gefunden, noch nicht gepatcht:
+  - Die APT-Bühne ist 1024x768 (Getter `0xb833a0`/`0xb833b0` für ActionScript `Stage.width/height`, eingetragen in der Callback-Tabelle des Spiels für APT bei `0x13378xx`).
+  - Callback `0xb833e0` (Eintrag `0x13378a0`) setzt die Wurzel-Matrix der Oberfläche (`a, b, c, d, tx, ty` bei `0x130692c` bis `0x1306940`) und multipliziert sie mit `scaleX = Bildbreite / Bühnenbreite` (`0x12bb86c`) und `scaleY = Bildhöhe / Bühnenhöhe` (`0x12bb870`). Die Bildgröße kommt aus `0x12d6db4`/`0x12d6db8` (über `0xd02170`), die Bühne über `0xc92a00`. Kehrwerte für die Maus: `0x12bb874`/`0x12bb878`.
+  - Unverzerrt in der Mitte hieße: beide Skalen = `scaleY`, `tx` um `(Bildbreite − 1024 × scaleY) / 2` verschieben, Maus und Clipping (`0xb877c4` vergleicht beide Skalen) gleich mitziehen.
 - **Videos:** Intro- und Zwischensequenzen laufen gestreckt.
 
 ## Grenzen

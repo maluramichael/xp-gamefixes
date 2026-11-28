@@ -1,0 +1,25 @@
+Die Schlacht um Mittelerde: Auflösungs-Fix für Windows XP
+
+Was es tut
+Optionen bietet alle Auflösungen ab 800 Pixel Breite an, nicht nur 4:3, also auch 1920x1080 (danach die Nachfrage des Spiels bestätigen, sonst springt es zurück). Bei breitem Bild sieht man im Spiel links und rechts mehr statt oben und unten weniger (Hor+). Gepatcht wird nur im Speicher, game.dat auf der Platte bleibt, wie sie ist. Die Kopierschutz-Prüfung läuft wie vorher.
+
+Noch nicht enthalten: HUD (Palantir), Spezialfähigkeiten, Menüs und Videos bleiben bei Breitbild in die Breite gezogen.
+
+Für game.dat 1.03 deutsch (md5 20fd2630f5fc89dd91b621575a2dff38). Bei einer anderen Version steht in scripts\bfme.log, welche Stellen gefunden wurden.
+
+Installation
+In den Spielordner (neben game.dat) kopieren:
+  dinput8.dll           Loader, lädt die Plugins aus scripts\
+  scripts\bfme.asi      der Fix
+  scripts\bfme.ini      Einstellungen
+
+Entfernen
+dinput8.dll und den Ordner scripts löschen. Das Spiel läuft dann wie vorher. Die gewählte Auflösung bleibt in Options.ini (Ordner "Meine Die Schlacht um Mittelerde-Dateien") stehen; vor dem Entfernen besser wieder eine 4:3-Auflösung wählen.
+
+Einstellungen (scripts\bfme.ini)
+Enabled=0 schaltet den Fix ab. ResolutionList=0: Liste wieder nur 4:3. HorPlus=0: Kamera wie im Original (bei Breitbild herangezoomt).
+
+Logs
+xp-gamefixes-dinput8.log (Loader) und scripts\bfme.log (Fix) neben dem Spiel, bei jedem Start neu.
+
+Quelle: https://github.com/maluramichael/xp-gamefixes (games/bfme/README.md erklärt jede Stelle).
