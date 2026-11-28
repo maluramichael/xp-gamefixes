@@ -1,5 +1,10 @@
 # XP Gamefixes
 
+<!-- links:start -->
+[![Support me on Ko-fi](https://malura.de/assets/badge/kofi.svg)](https://malura.de/go/kofi?ref=xp-gamefixes)
+[![Check out my page](https://malura.de/assets/badge/malura.svg)](https://malura.de/go/site?ref=xp-gamefixes)
+<!-- links:end -->
+
 Fixes für alte PC-Spiele unter Windows XP SP3: Widescreen, Bugs, FPS-Grenzen und was sonst stört. Pro Spiel ein `.asi`-Plugin, das zur Laufzeit im Speicher patcht, jeder Fix per INI schaltbar. Dazu ein ASI-Loader, der auf XP läuft.
 
 Eigener Code. Idee nach ThirteenAGs [WidescreenFixesPack](https://github.com/ThirteenAG/WidescreenFixesPack), dessen aktuelle Builds XP nicht mehr unterstützen.
