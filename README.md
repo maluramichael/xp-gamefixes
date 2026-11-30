@@ -11,7 +11,7 @@ Eigener Code. Idee nach ThirteenAGs [WidescreenFixesPack](https://github.com/Thi
 
 | Spiel | Fixes | Stand |
 |---|---|---|
-| Need for Speed Underground (1.4) | Widescreen: Desktop-Auflösung im Menü und als Listenpunkt fürs Rennen, Hor+, HUD/Menü/Videos unverzerrt | läuft (auf XP getestet), siehe `games/nfsu/README.md` |
+| Need for Speed Underground (1.4) | Widescreen: Desktop-Auflösung im Menü und als Listenpunkt fürs Rennen, Hor+, Menü/Videos unverzerrt 4:3, HUD im Rennen an den Bildrändern, Startvideos übersprungen | läuft (auf XP getestet), siehe `games/nfsu/README.md` |
 
 ## Bauen
 

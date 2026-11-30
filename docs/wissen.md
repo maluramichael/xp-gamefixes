@@ -49,7 +49,7 @@ Belegte Erkenntnisse aus der Arbeit an diesem Repo. Neues hier eintragen, sobald
 
 ### Need for Speed Underground (1.4, SafeDisc 2)
 
-Siehe `games/nfsu/README.md`. Kurz: Frontend läuft im Original fest 800x600, die Liste in Optionen/Grafik gilt nur fürs Rennen. Listentexte kommen aus dem Frontend-Paket. Bildgröße in den Present-Parametern `0x71a96c/0x71a970` (Mods nennen `0x701034/0x701038` `ResX/ResY`). Abgenommen von Michael am 28.11.2026.
+Siehe `games/nfsu/README.md`. Kurz: Frontend läuft im Original fest 800x600, die Liste in Optionen/Grafik gilt nur fürs Rennen. Listentexte kommen aus dem Frontend-Paket. Bildgröße in den Present-Parametern `0x71a96c/0x71a970` (Mods nennen `0x701034/0x701038` `ResX/ResY`). Abgenommen von Michael am 28.11.2026, HUD an den Rändern am 30.11.2026. HUD-Positionen sind Abstände zur Leinwandmitte, daraus ergibt sich die Seite ohne Tabelle (README, Abschnitt HUDEdges).
 
 ### Die Schlacht um Mittelerde (BFME 1)
 
