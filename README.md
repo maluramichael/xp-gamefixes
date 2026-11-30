@@ -12,6 +12,17 @@ Eigener Code. Idee nach ThirteenAGs [WidescreenFixesPack](https://github.com/Thi
 | Spiel | Fixes | Stand |
 |---|---|---|
 | Need for Speed Underground (1.4) | Widescreen: Desktop-Auflösung im Menü und als Listenpunkt fürs Rennen, Hor+, Menü/Videos unverzerrt 4:3, HUD im Rennen an den Bildrändern, Startvideos übersprungen | läuft (auf XP getestet), siehe `games/nfsu/README.md` |
+| Die Schlacht um Mittelerde (1.03 deutsch) | Widescreen: Breitbild-Auflösungen in den Optionen, Hor+, Palantir/Menüs/Videos unverzerrt 4:3, Intro übersprungen | läuft (auf XP getestet), siehe `games/bfme/README.md` |
+
+## Bilder
+
+Need for Speed Underground bei 1920x1080, HUD an den Bildrändern:
+
+![Need for Speed Underground, 1920x1080](games/nfsu/bilder/rennen-1.jpg)
+
+Die Schlacht um Mittelerde bei 1920x1080, Palantir unverzerrt:
+
+![Die Schlacht um Mittelerde, 1920x1080](games/bfme/bilder/kampagne-moria.jpg)
 
 ## Bauen
 
