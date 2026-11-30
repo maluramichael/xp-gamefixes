@@ -84,6 +84,18 @@ Verworfen: das Intro in der Liste lassen und es beim ersten Takt (`0xc98356ba`) 
 
 Ergebnis auf usagi: Titelbild nach etwa 15 s (mit Einhängen der Disc), Hauptmenü nach zwei Enter. Auf dem Titelbild fehlt die Einblendung des Musiktitels, die im Original nach dem Intro kommt. Ob es dort still ist, ist nicht angehört.
 
+## Bilder
+
+Rundkurs bei 1920x1080: Runde und Zeit links oben, Position und Fahrerliste rechts oben, Tacho rechts unten, Streckenkarte links, Sicht in voller Breite (Hor+):
+
+![Rennen, 1920x1080](bilder/rennen-1.jpg)
+
+![Rennen, 1920x1080](bilder/rennen-2.jpg)
+
+Menü unverzerrt im 4:3-Bereich, daneben läuft der 3D-Hintergrund weiter:
+
+![Quickrace-Menü, 1920x1080](bilder/menue-quickrace.jpg)
+
 ## Grenzen
 
 - Die Liste hat weiter fünf Punkte. Der fünfte wird zur Wunschgröße, 1280x1024 gibt es dann nicht mehr.
