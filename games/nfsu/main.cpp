@@ -213,6 +213,11 @@ void start() {
     g_widescreen.fov = ini.getBool("Widescreen", "FOV", true);
     g_widescreen.hud = ini.getBool("Widescreen", "HUD", true);
     g_widescreen.clipMenu = ini.getBool("Widescreen", "ClipMenu", true);
+    g_widescreen.hudEdges = ini.getBool("Widescreen", "HUDEdges", true);
+    g_widescreen.edgeDeadZone = static_cast<float>(ini.getInt("Widescreen", "HUDEdgeDeadZone", 32));
+    g_widescreen.edgeProbe = ini.getBool("Widescreen", "HUDEdgeProbe", false);
+    core::log::write("HUDEdges=%d, Totzone %.0f, Probe %d", g_widescreen.hudEdges ? 1 : 0,
+                     g_widescreen.edgeDeadZone, g_widescreen.edgeProbe ? 1 : 0);
     g_skip.enabled = ini.getBool("Widescreen", "SkipIntro", true);
     core::log::write("SkipIntro=%d", g_skip.enabled ? 1 : 0);
     core::log::write("Widescreen: %dx%d, FOV(Hor+)=%d, HUD=%d, ClipMenu=%d (INI %s)", g_widescreen.width,

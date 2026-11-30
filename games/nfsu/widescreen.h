@@ -10,6 +10,9 @@ struct WidescreenSettings {
     bool fov = true;       // Hor+: vertikales Sichtfeld wie bei 4:3, horizontal breiter
     bool hud = true;       // 640x480-Leinwand (Menü, HUD, Videos) unverzerrt in der Mitte
     bool clipMenu = true;  // Menü-Zeichnen auf den 4:3-Bereich begrenzen (außerhalb geparkte Teile ausblenden)
+    bool hudEdges = true;      // HUD im Rennen: Teile links und rechts der Mitte an die Bildränder
+    float edgeDeadZone = 32.0f;  // Leinwand-Einheiten um die Mitte, die mittig bleiben
+    bool edgeProbe = false;    // je HUD-Objekt eine Zeile ins Log (Positionen, gewählte Seite)
 };
 
 // Installiert alle noch offenen Stellen. Mehrfach aufrufbar: Stellen, die schon sitzen, werden übersprungen,

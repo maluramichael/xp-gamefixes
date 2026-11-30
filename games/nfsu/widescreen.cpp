@@ -80,6 +80,8 @@ void* g_fontRender = nullptr;
 wchar_t g_label[32] = L"";
 const wchar_t kReplacedLabel[] = L"1280 x 1024";
 
+float g_hudMargin = 0.0f;  // Rand in Leinwand-Einheiten (Mitte - 320), 0 bei 4:3
+bool g_inFeClip = false;    // Menürand-Hülle läuft gerade (Scissor gesetzt)
 bool g_lastTry = false;  // letzter Versuch: auch mit unvollständigen Treffern patchen
 
 // --- Auflösung -------------------------------------------------------------------------------------
@@ -302,6 +304,7 @@ void __stdcall clipOn() {
     device->GetScissorRect(&g_savedRect);
     device->SetScissorRect(&g_clipRect);
     device->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+    g_inFeClip = true;
 }
 
 void __stdcall clipOff() {
@@ -309,6 +312,7 @@ void __stdcall clipOff() {
     if (device == nullptr || !g_clipActive) {
         return;
     }
+    g_inFeClip = false;
     device->SetScissorRect(&g_savedRect);
     device->SetRenderState(D3DRS_SCISSORTESTENABLE, g_savedScissor);
 }
@@ -343,11 +347,197 @@ bool applyClip(const WidescreenSettings&) {
     return true;
 }
 
+// --- HUD an die Bildränder -------------------------------------------------------------------------
+// Im Rennen zeichnet das Frontend die HUD-Pakete (HUD_SingleRace, HUD_Drift, drag_HUD_test, 2PHudTop,
+// 2PHudBot) wie Menüs auf die mittige Leinwand. Positionen der Objekte sind Abstände zur Leinwandmitte
+// (pData+1Ch, x < 0 links). Jedes Objekt und jede Gruppe holt ihre Matrix aus 0x4f1810; dort liest
+// "mov eax,[edi+1Ch]; mov ecx,[edi+20h]" die Position. Der Haken schiebt in HUD-Paketen alles, was mehr
+// als die Totzone links oder rechts der Mitte liegt, um den Rand nach außen. Kinder einer Gruppe, die
+// selbst schon verschoben ist, fahren mit ihr mit (absolute x der Elterngruppe bei ctx + Slot*D0h + 60h).
+// Welches Paket gezeichnet wird, merkt sich ein Haken am Anfang von BeginPackage (0x4f56a0).
+// Die Streckenkarte hat einen eigenen Pfad: Mittelpunkt [map+68h] wird einmal je Rennen gesetzt (0x58e5b2).
+const char* const kHudPackages[] = {"HUD_SingleRace.fng", "HUD_Drift.fng", "drag_HUD_test.fng", "2PHudTop.fng",
+                                     "2PHudBot.fng"};
+uint32_t g_hudHashes[5] = {};
+bool g_edgePackage = false;      // gerade wird ein HUD-Paket gezeichnet
+const char* g_packageName = "";  // für die Probe
+float g_deadZone = 32.0f;
+bool g_probe = false;
+void* g_objXReturn = nullptr;
+void* g_beginReturn = nullptr;
+uint32_t* g_beginOperand = nullptr;  // Adresse aus "mov eax,[imm32]" am Anfang von BeginPackage
+void* g_mapReturn = nullptr;
+float* g_mapMultiplier = nullptr;   // Operand von "fmul [imm32]" in der Kartenanlage
+const void* g_probeSeen[512] = {};
+size_t g_probeCount = 0;
+
+uint32_t packageHash(const char* name) {
+    uint32_t h = 0xFFFFFFFFu;
+    for (; *name != 0; ++name) {
+        unsigned char c = static_cast<unsigned char>(*name);
+        if (c >= 'a' && c <= 'z') {
+            c = static_cast<unsigned char>(c - 'a' + 'A');
+        }
+        h = h * 33u + c;
+    }
+    return h;
+}
+
+float edgeShift(float absolute) {
+    if (absolute > g_deadZone) {
+        return g_hudMargin;
+    }
+    if (absolute < -g_deadZone) {
+        return -g_hudMargin;
+    }
+    return 0.0f;
+}
+
+void probe(const void* data, int slot, float x, float y, float parent, float absolute, float shift) {
+    if (!g_probe || g_probeCount >= 512) {
+        return;
+    }
+    for (size_t i = 0; i < g_probeCount; ++i) {
+        if (g_probeSeen[i] == data) {
+            return;
+        }
+    }
+    g_probeSeen[g_probeCount++] = data;
+    core::log::write("Probe %s: pData %08X Slot %d x %.1f y %.1f Eltern %.1f absolut %.1f -> %+.1f", g_packageName,
+                     addr(data), slot, x, y, parent, absolute, shift);
+}
+
+uint32_t __stdcall edgeX(const uint8_t* data, const uint8_t* ctx, int slot) {
+    float x = read<float>(data + 0x1C);
+    if (!g_edgePackage || g_hudMargin <= 0.0f) {
+        return read<uint32_t>(data + 0x1C);
+    }
+    float parent = 0.0f;
+    float absolute = x;
+    float shift = 0.0f;
+    slot &= 0xFFFF;
+    if (slot > 0 && slot < 0x40) {
+        parent = read<float>(ctx + slot * 0xD0 + 0x60);
+        absolute = x + parent;
+        if (std::fabs(parent) <= g_deadZone) {
+            shift = edgeShift(absolute);
+        }
+    } else {
+        shift = edgeShift(absolute);
+    }
+    probe(data, slot, x, read<float>(data + 0x20), parent, absolute, shift);
+    x += shift;
+    uint32_t bits;
+    std::memcpy(&bits, &x, sizeof(bits));
+    return bits;
+}
+
+// Ersetzt "mov eax,[edi+1Ch]; mov ecx,[edi+20h]" (6 Bytes). edx (1.0) lebt, esp ist ausgerichtet:
+// Argumente der Funktion über ebp (ctx [ebp+8], Slot der Elterngruppe [ebp+10h]).
+__declspec(naked) void objXStub() {
+    __asm {
+        push edx
+        push dword ptr [ebp + 0x10]
+        push dword ptr [ebp + 0x08]
+        push edi
+        call edgeX
+        pop edx
+        mov ecx, [edi + 0x20]
+        jmp dword ptr [g_objXReturn]
+    }
+}
+
+void __stdcall onBeginPackage(const uint8_t* package) {
+    uint32_t hash = read<uint32_t>(package + 0x10);
+    bool hud = false;
+    for (uint32_t h : g_hudHashes) {
+        hud = hud || h == hash;
+    }
+    g_edgePackage = hud && g_hudMargin > 0.0f;
+    g_packageName = pointerAt<const char>(package + 0x0C);
+    // HUD-Pakete dürfen in den Rand, alle anderen bleiben im 4:3-Bereich (nur innerhalb der Menürand-Hülle).
+    if (g_inFeClip && g_device != nullptr && *g_device != nullptr) {
+        (*g_device)->SetRenderState(D3DRS_SCISSORTESTENABLE, g_edgePackage ? FALSE : TRUE);
+    }
+}
+
+// Ersetzt "mov eax,[imm32]" (5 Bytes) am Anfang von BeginPackage (thiscall, [esp+4] = Paket).
+__declspec(naked) void beginPackageStub() {
+    __asm {
+        pushad
+        push dword ptr [esp + 36]
+        call onBeginPackage
+        popad
+        mov eax, [g_beginOperand]
+        mov eax, [eax]
+        jmp dword ptr [g_beginReturn]
+    }
+}
+
+void __stdcall onMapCreated(const uint8_t* data, uint8_t* map) {
+    if (g_hudMargin <= 0.0f) {
+        return;
+    }
+    float x = read<float>(data + 0x1C);
+    float shift = edgeShift(x);
+    float* center = reinterpret_cast<float*>(map + 0x68);
+    *center += shift;
+    core::log::write("HUD-Ränder: Streckenkarte x %.1f -> Mitte %.1f (%+.1f)", x, *center, shift);
+}
+
+// Ersetzt "fld [eax+3Ch]; fmul [imm32]" (9 Bytes) nach dem Speichern des Kartenmittelpunkts.
+// eax = pData des Platzhalters, ebx = Karte, x87-Stapel leer.
+__declspec(naked) void mapStub() {
+    __asm {
+        pushad
+        push ebx
+        push eax
+        call onMapCreated
+        popad
+        fld dword ptr [eax + 0x3C]
+        push ecx
+        mov ecx, [g_mapMultiplier]
+        fmul dword ptr [ecx]
+        pop ecx
+        jmp dword ptr [g_mapReturn]
+    }
+}
+
+bool applyEdges(const WidescreenSettings& s) {
+    uint8_t* objX = findUnique("8B 47 1C 8B 4F 20 89 84 24 10 01 00 00");
+    uint8_t* begin = findUnique("A1 ? ? ? ? 53 56 33 DB 3B C3 8B F1 57 8B 7C 24 10 C6 46 06 01");
+    uint8_t* map = findUnique("D9 5B 6C D9 40 3C D8 0D ? ? ? ? D9 40 38");
+    if (objX == nullptr || begin == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < 5; ++i) {
+        g_hudHashes[i] = packageHash(kHudPackages[i]);
+    }
+    g_deadZone = s.edgeDeadZone;
+    g_probe = s.edgeProbe;
+    g_beginOperand = pointerAt<uint32_t>(begin + 1);
+    g_beginReturn = begin + 5;
+    g_objXReturn = objX + 6;
+    core::mem::hookJump(begin, reinterpret_cast<void*>(&beginPackageStub));
+    core::mem::hookJump(objX, reinterpret_cast<void*>(&objXStub));
+    core::mem::nop(objX + 5, 1);
+    if (map != nullptr) {
+        g_mapMultiplier = pointerAt<float>(map + 8);
+        g_mapReturn = map + 12;
+        core::mem::hookJump(map + 3, reinterpret_cast<void*>(&mapStub));
+        core::mem::nop(map + 8, 4);
+    }
+    core::log::write("HUD-Ränder: Objektposition %08X, BeginPackage %08X, Streckenkarte %08X, Totzone %.0f, Probe %d",
+                     addr(objX), addr(begin), addr(map), g_deadZone, g_probe ? 1 : 0);
+    return true;
+}
+
 Step g_steps[] = {
     {"Auflösung", applyResolution, false},
     {"Sichtfeld", applyFov, false},
     {"HUD", applyHud, false},
     {"Menürand", applyClip, false},
+    {"HUD-Ränder", applyEdges, false},
 };
 
 }  // namespace
@@ -360,7 +550,8 @@ int applyWidescreen(const WidescreenSettings& s, bool lastTry) {
             continue;
         }
         if ((step.apply == applyFov && !s.fov) || (step.apply == applyHud && !s.hud) ||
-            (step.apply == applyClip && (!s.hud || !s.clipMenu))) {
+            (step.apply == applyClip && (!s.hud || !s.clipMenu)) ||
+            (step.apply == applyEdges && (!s.hud || !s.hudEdges))) {
             step.done = true;
             core::log::write("%s: per INI aus", step.name);
             continue;
@@ -399,6 +590,7 @@ void setAspect(int width, int height) {
     if (g_hudInstalled) {
         g_canvasCenter = wide ? 240.0f * r : 320.0f;
         float shift = g_canvasCenter - 320.0f;
+        g_hudMargin = shift;
         core::mem::put<float>(reinterpret_cast<uintptr_t>(g_hudScale), 1.0f / g_canvasCenter);
         core::mem::put<float>(reinterpret_cast<uintptr_t>(g_hudCenter), g_canvasCenter);
         for (float* p : g_feCenters) {

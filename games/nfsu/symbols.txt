@@ -31,3 +31,11 @@ bootTable 0x006fa1bc l
 SplashScreen_handler 0x004df400 f
 IntroFmvScreen_handler 0x004de9f0 f
 MainMenu_idleAttract 0x004b369f l
+FEObject_buildMatrix 0x004f1810 f
+FEObject_readPosition 0x004f18cb l
+cFEngRender_vtable 0x006c1b18 l
+cFEngRender_BeginPackage 0x004f56a0 f
+cFEngRender_EndPackage 0x004f5730 f
+FEPackage_hashName 0x004fd230 f
+TrackMap_ctor 0x0058e540 f
+TrackMap_storeCenter 0x0058e5cc l

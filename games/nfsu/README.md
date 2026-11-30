@@ -62,6 +62,16 @@ Mitgezogen werden:
 
 Das Frontend parkt manche Teile links und rechts außerhalb der Leinwand, etwa hereingleitende Texte und rote Marken. Bei 4:3 endet dort der Bildschirm, mit der mittigen Leinwand würden sie im Rand sichtbar. Bei `0x409ea5` ruft das Spiel den Frontend-Renderer (`call 0x4f0390`, Argument in `eax`, Muster `C6 06 01 E8 ? ? ? ? C6 06 00 A1`). Dieser Aufruf geht über eine Hülle, die vorher ein Scissor-Rechteck auf den 4:3-Bereich setzt und es danach wieder zurücksetzt. Das Direct3D-Device steht bei `0x736364` (Muster `A1 ? ? ? ? 8B 08 83 C4 04 57 6A 0E 50 FF 91 E4 00 00 00`). Der 3D-Hintergrund an den Seiten bleibt sichtbar, abgeschnitten wird nur, was das Frontend zeichnet.
 
+### HUD an die Bildränder (`HUDEdges`)
+
+Das HUD im Rennen sind Frontend-Pakete (`HUD_SingleRace.fng`, `HUD_Drift.fng`, `drag_HUD_test.fng`, `2PHudTop.fng`, `2PHudBot.fng`), gezeichnet auf dieselbe mittige Leinwand wie die Menüs. Die Position eines Objekts ist ein Abstand zur Leinwandmitte (`pData+1Ch`, x < 0 links). Jedes Objekt und jede Gruppe holt ihre Matrix aus `0x4f1810`; dort liest `mov eax,[edi+1Ch]; mov ecx,[edi+20h]` die Position (Stelle `0x4f18cb`, Muster `8B 47 1C 8B 4F 20 89 84 24 10 01 00 00`). Ein Stub ersetzt die zwei Befehle und schiebt in HUD-Paketen alles, was mehr als `HUDEdgeDeadZone` links oder rechts der Mitte liegt, um den Rand (Mitte − 320, bei 16:9 106,67) nach außen. Kinder einer Gruppe, die selbst schon verschoben ist, fahren mit ihr (absolute x der Elterngruppe bei Kontext + Slot × D0h + 60h, Slot in `[ebp+10h]`). Eine Liste mit Positionen einzelner Objekte gibt es nicht, die Seite ergibt sich aus der Position.
+
+Welches Paket gerade gezeichnet wird, meldet ein Haken am Anfang von BeginPackage (`0x4f56a0`, Renderer-Vtable `0x6c1b18` +20h, Muster `A1 ? ? ? ? 53 56 33 DB 3B C3 8B F1 57 8B 7C 24 10 C6 46 06 01`). Er vergleicht den Namens-Hash `[Paket+10h]` (Hash: Start `FFFFFFFFh`, je Zeichen `h × 33 + Großbuchstabe`) mit den fünf HUD-Paketen. Bei HUD-Paketen schaltet er den Scissor des Menürands ab, bei allen anderen wieder an. Pause, Optionen und Dialoge im Rennen sind eigene Pakete und bleiben mittig.
+
+Die Streckenkarte zeichnet nicht der Frontend-Renderer. Ihr Konstruktor `0x58e540` setzt den Mittelpunkt einmal je Rennen aus dem Platzhalter `track_map_placeholder` (`[Karte+68h]`). Ein Stub nach dem Speichern (`0x58e5cc`, Muster `D9 5B 6C D9 40 3C D8 0D ? ? ? ? D9 40 38`) verschiebt ihn nach derselben Regel.
+
+Ergebnis auf usagi (Rundkurs, 1920x1080, `HUDEdgeProbe=1`): Runde und Zeit (x −221 bis −296) links oben, Position und Fahrerliste (x 134 bis 284) rechts oben, Tacho (Gruppe bei x 249) rechts unten, Karte (x −234) links, alle am echten Bildrand. Objekte, die das Spiel außerhalb der Leinwand parkt (x −389), wandern um denselben Rand mit und bleiben unsichtbar.
+
 ### Startvideos überspringen (`SkipIntro`)
 
 Beim ersten Frontend-Start baut der BootFlowManager (Zeiger bei `0x735df8`, Konstruktor `0x4de1e0`) aus einer Tabelle von Paketnamen eine Liste. In der hier aktiven Tabelle (`0x6fa1bc`) stehen DiscErrorPC, LS_EAlogo, LS_THXMovie, LS_Disclaimer_PC, LS_IntroFMV, LS_Splash_PC (Titelbild) und MU_UG_NEwOrLoad_PC2 (Profil). Die Tabelle für Region 0/5 (`0x6fa1a4`) hat LS_PSAMovie statt THX und Disclaimer. EA-Logo und THX lassen sich mit keiner Taste abbrechen.
@@ -77,7 +87,8 @@ Ergebnis auf usagi: Titelbild nach etwa 15 s (mit Einhängen der Disc), Hauptmen
 ## Grenzen
 
 - Die Liste hat weiter fünf Punkte. Der fünfte wird zur Wunschgröße, 1280x1024 gibt es dann nicht mehr.
-- Das HUD steht mittig im 4:3-Bereich, nicht an den Bildrändern.
+- HUD an den Rändern ist im Rundkurs getestet. Drift, Drag und Zwei-Spieler laufen über dieselbe Regel, sind aber noch nicht angesehen.
+- Der Mittelpunkt der Streckenkarte wird nur beim Rennstart gesetzt. Wer die Auflösung mitten im Rennen ändert, hat die Karte an der alten Stelle.
 - Mit `ClipMenu=1` endet auch das Abdunkeln hinter Dialogen an der 4:3-Kante. Mit `ClipMenu=0` sieht man stattdessen, was das Spiel neben der Leinwand parkt.
 - Bei 4:3 oder schmaler bleiben Sichtfeld, HUD und Menürand wie im Original.
 - Die Maus im Menü ist umgestellt, aber noch nicht von Hand ausprobiert.
@@ -92,6 +103,9 @@ Ergebnis auf usagi: Titelbild nach etwa 15 s (mit Einhängen der Disc), Hauptmen
 | `HUD` | 1 | Leinwand unverzerrt in der Mitte |
 | `ClipMenu` | 1 | Frontend auf den 4:3-Bereich begrenzen (nur mit `HUD=1`) |
 | `SkipIntro` | 1 | EA-Logo, THX, Hinweis und Intro-Film beim Start auslassen |
+| `HUDEdges` | 1 | HUD im Rennen links und rechts an die Bildkanten (nur mit `HUD=1`) |
+| `HUDEdgeDeadZone` | 32 | Leinwand-Punkte um die Mitte, die mittig bleiben |
+| `HUDEdgeProbe` | 0 | 1 = jede HUD-Position einmal ins Log |
 
 ## Anregung
 
