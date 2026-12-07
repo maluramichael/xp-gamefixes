@@ -3,6 +3,7 @@
 <!-- links:start -->
 [![Support me on Ko-fi](https://malura.de/assets/badge/kofi.svg)](https://malura.de/go/kofi?ref=xp-gamefixes)
 [![Check out my page](https://malura.de/assets/badge/malura.svg)](https://malura.de/go/site?ref=xp-gamefixes)
+[![Join the Discord](https://malura.de/assets/badge/discord.svg)](https://malura.de/go/discord?ref=xp-gamefixes)
 <!-- links:end -->
 
 Fixes für alte PC-Spiele unter Windows XP SP3: Widescreen, Bugs, FPS-Grenzen und was sonst stört. Pro Spiel ein `.asi`-Plugin, das zur Laufzeit im Speicher patcht, jeder Fix per INI schaltbar. Dazu ein ASI-Loader, der auf XP läuft.
@@ -43,3 +44,5 @@ Das baut alle Projekte (Release, Win32, Toolset `v141_xp`), lässt die Tests (`b
 - `msvc/`: gemeinsame MSBuild-Einstellungen (statische Runtime, C++17, `/Zc:threadSafeInit-`, Subsystem 5.01).
 - `tools/`: Build, XP-Prüfung, `package.ps1` (Loader + Plugins + `LIESMICH.txt` als Ordner und ZIP).
 - `tools/dumper/`: Analyse-Plugin, schreibt das Speicherabbild einer kopiergeschützten Exe, nachdem sie sich entpackt hat (für Ghidra, nie zum Starten). Anleitung in `tools/dumper/ANLEITUNG.txt`.
+
+Bugs, questions, ideas: come to the [Discord](https://malura.de/go/discord?ref=xp-gamefixes).
