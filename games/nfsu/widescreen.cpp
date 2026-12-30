@@ -139,6 +139,29 @@ bool applyResolution(const WidescreenSettings& s) {
     return true;
 }
 
+// --- Mode table ------------------------------------------------------------------------------------
+// 0x410c50 enumerates the display modes and marks which of the five list entries exist, comparing them with
+// the widths at 0x70100c and the heights at 0x701020. When a profile is loaded, 0x410e12 looks its entry up
+// there. If the mode is missing, the search loop runs past the end of the table and the game dies. The fifth
+// entry still says 1280x1024 here, which many widescreen monitors and capture cards do not offer, so it has
+// to become the wanted size as well.
+bool applyModeTable(const WidescreenSettings& s) {
+    uint8_t* site = findUnique("3B 90 ? ? ? ? 75 0E 3B 88 ? ? ? ? 75 06 89 98");
+    if (site == nullptr) {
+        return false;
+    }
+    int32_t* width = pointerAt<int32_t>(site + 2) + 4;
+    int32_t* height = pointerAt<int32_t>(site + 10) + 4;
+    if (*width != 1280 || *height != 1024) {
+        return false;  // .data not decrypted yet, try again
+    }
+    core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(width), s.width);
+    core::mem::put<int32_t>(reinterpret_cast<uintptr_t>(height), s.height);
+    core::log::write("Mode table: fifth entry (%08X, %08X) changed from 1280x1024 to %dx%d", addr(width), addr(height),
+                     s.width, s.height);
+    return true;
+}
+
 // --- Sichtfeld (Hor+) -----------------------------------------------------------------------------
 // Die Projektion (0x40ddd2) rechnet den vertikalen Halbwinkel als horizontalen mal Höhe/Breite des
 // Viewports: bei 16:9 schrumpft das Bild oben und unten (Vert-). Ein Stub ersetzt die drei Befehle dort:
@@ -534,6 +557,7 @@ bool applyEdges(const WidescreenSettings& s) {
 
 Step g_steps[] = {
     {"Auflösung", applyResolution, false},
+    {"Mode table", applyModeTable, false},
     {"Sichtfeld", applyFov, false},
     {"HUD", applyHud, false},
     {"Menürand", applyClip, false},

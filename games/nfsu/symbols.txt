@@ -39,3 +39,8 @@ cFEngRender_EndPackage 0x004f5730 f
 FEPackage_hashName 0x004fd230 f
 TrackMap_ctor 0x0058e540 f
 TrackMap_storeCenter 0x0058e5cc l
+enumDisplayModes 0x00410c50 f
+clampResolutionToAvailable 0x00410e12 l
+resolutionWidths 0x0070100c l
+resolutionHeights 0x00701020 l
+resolutionAvailable 0x0071b7b0 l

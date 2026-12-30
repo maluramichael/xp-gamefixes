@@ -37,6 +37,8 @@ Den Text der Listenpunkte liefert nicht die Exe, sondern das Frontend-Paket: fü
 
 Ein Thread liest alle 50 ms die Present-Parameter. Ändert sich die Bildgröße, stellt er Sichtfeld, HUD, Maus und Menürand neu ein. Bei 4:3 oder schmaler setzt er die Originalwerte, ein 4:3-Rennen sieht also aus wie ohne Plugin.
 
+**Mode table (2026-12-30):** `0x410c50` enumerates the display modes and marks in `0x71b7b0` which of the five list entries exist (widths at `0x70100c`, heights at `0x701020`). Loading a profile looks its entry up there (`0x410e12`). If the mode is missing, the search loop runs past the end of the table and the game exits without a message. The plugin therefore writes the wanted size into the fifth entry (pattern `3B 90 ? ? ? ? 75 0E 3B 88 ? ? ? ? 75 06 89 98`). Before that, a profile with the fifth entry only loaded on displays that also offer 1280x1024. Entries 2 to 4 still need a display that offers them (1280x960 is often missing).
+
 ### Sichtfeld (Hor+)
 
 Die Projektion (Muster `8B 45 58 DB 40 18 C7 44 24 20 00 00 80 3F DA 70 14 8B 45 04 83 F8 01`, Stelle `0x40ddd2`) rechnet so:
