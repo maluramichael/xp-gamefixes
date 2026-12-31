@@ -39,7 +39,9 @@ Ein Thread liest alle 50 ms die Present-Parameter. Ändert sich die Bildgröße,
 
 **Mode table (2026-12-30):** `0x410c50` enumerates the display modes and marks in `0x71b7b0` which of the five list entries exist (widths at `0x70100c`, heights at `0x701020`). Loading a profile looks its entry up there (`0x410e12`). If the mode is missing, the search loop runs past the end of the table and the game exits without a message. The plugin therefore writes the wanted size into the fifth entry (pattern `3B 90 ? ? ? ? 75 0E 3B 88 ? ? ? ? 75 06 89 98`). Before that, a profile with the fifth entry only loaded on displays that also offer 1280x1024.
 
-**Missing mode (2026-12-31):** entries 2 to 4 can be missing as well (1280x960 often is). The plugin replaces the endless search loop behind `0x410e22` with "index = 4, return" (pattern `A1 ? ? ? ? 8B 0C 85 ? ? ? ? 85 C9 75 21 85 C0 7C 1D EB 08`). A profile with a mode the display does not offer then falls back to the wanted size, and the game saves that. Tested on usagi with 1280x960 in the profile.
+**Missing mode (2026-12-31):** entries 2 to 4 can be missing as well (1280x960 often is). The plugin replaces the endless search loop behind `0x410e22` with a fallback to the fifth entry, or to the first one (640x480) if that is missing too (pattern `A1 ? ? ? ? 8B 0C 85 ? ? ? ? 85 C9 75 21 85 C0 7C 1D EB 08`). A profile with a mode the display does not offer then falls back to the wanted size, and the game saves that. Tested on usagi with 1280x960 in the profile.
+
+The wanted size itself is checked at start with `EnumDisplaySettings` (32 bit modes): INI, then desktop, then 640x480. The menus use it too, so without this check a size the display lacks kept the game from starting.
 
 ### Sichtfeld (Hor+)
 
@@ -114,7 +116,7 @@ Menü unverzerrt im 4:3-Bereich, daneben läuft der 3D-Hintergrund weiter:
 | Schlüssel | Standard | |
 |---|---|---|
 | `Enabled` | 1 | 0 = Plugin tut nichts |
-| `Width`, `Height` | 0 | Größe fürs Frontend und für den fünften Listenpunkt, 0 = Desktop beim Start |
+| `Width`, `Height` | 0 | Größe fürs Frontend und für den fünften Listenpunkt, 0 = Desktop beim Start. Bietet der Bildschirm die Größe nicht an, gilt der Desktop |
 | `FOV` | 1 | Hor+ |
 | `HUD` | 1 | Leinwand unverzerrt in der Mitte |
 | `ClipMenu` | 1 | Frontend auf den 4:3-Bereich begrenzen (nur mit `HUD=1`) |

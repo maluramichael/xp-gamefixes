@@ -165,16 +165,26 @@ bool applyModeTable(const WidescreenSettings& s) {
 // --- Missing mode ----------------------------------------------------------------------------------
 // 0x410e12 checks the resolution index of the loaded profile against the mode table. If the mode is missing,
 // the original loop at 0x410e30 has no upper limit and runs past the table until the game dies. Its place is
-// taken by "index = 4, return": the profile falls back to the fifth entry, which has the wanted size.
+// taken by a fallback to the fifth entry, which has the wanted size, or to the first one (640x480) if the
+// game does not list the wanted size either.
 bool applyMissingMode(const WidescreenSettings&) {
     uint8_t* site = findUnique("A1 ? ? ? ? 8B 0C 85 ? ? ? ? 85 C9 75 21 85 C0 7C 1D EB 08");
     if (site == nullptr) {
         return false;
     }
-    uint8_t patch[11] = {0xC7, 0x05, 0, 0, 0, 0, 4, 0, 0, 0, 0xC3};  // mov dword [index], 4; ret
-    std::memcpy(patch + 2, site + 1, 4);
+    uint8_t patch[18] = {
+        0x33, 0xC0,              // xor eax, eax
+        0x39, 0x05, 0, 0, 0, 0,  // cmp [table + 4 * 4], eax
+        0x74, 0x02,              // je  store
+        0xB0, 0x04,              // mov al, 4
+        0xA3, 0, 0, 0, 0,        // store: mov [index], eax
+        0xC3,                    // ret
+    };
+    uint32_t fifth = read<uint32_t>(site + 8) + 16;
+    std::memcpy(patch + 4, &fifth, 4);
+    std::memcpy(patch + 13, site + 1, 4);
     core::mem::write(site + 16, patch, sizeof(patch));
-    core::log::write("Missing mode: fallback to the fifth entry at %08X", addr(site + 16));
+    core::log::write("Missing mode: fallback to the fifth entry, then to 640x480, at %08X", addr(site + 16));
     return true;
 }
 

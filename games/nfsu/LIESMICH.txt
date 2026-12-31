@@ -15,7 +15,7 @@ Entfernen
 dinput8.dll und den Ordner scripts löschen. Das Spiel läuft dann wie vorher.
 
 Einstellungen (scripts\nfsu.ini)
-Enabled=0 schaltet den Fix ab. Width/Height: Größe für die Menüs und den letzten Listenpunkt, 0 = Desktop. FOV=0: kein Hor+. HUD=0: Menü und HUD wieder gestreckt. ClipMenu=0: Menüteile, die das Spiel neben dem 4:3-Bereich parkt, bleiben sichtbar. SkipIntro=0: Startvideos wie im Original. HUDEdges=0: HUD im Rennen mittig im 4:3-Bereich.
+Enabled=0 schaltet den Fix ab. Width/Height: Größe für die Menüs und den letzten Listenpunkt, 0 = Desktop. Kann der Bildschirm die Größe nicht, nimmt der Fix die des Desktops. FOV=0: kein Hor+. HUD=0: Menü und HUD wieder gestreckt. ClipMenu=0: Menüteile, die das Spiel neben dem 4:3-Bereich parkt, bleiben sichtbar. SkipIntro=0: Startvideos wie im Original. HUDEdges=0: HUD im Rennen mittig im 4:3-Bereich.
 
 Logs
 xp-gamefixes-dinput8.log (Loader) und scripts\nfsu.log (Fix) neben dem Spiel, bei jedem Start neu.

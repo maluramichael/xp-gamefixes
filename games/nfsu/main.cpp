@@ -193,6 +193,41 @@ void onUnpacked(const char*) {
     }
 }
 
+// The game enumerates modes as X8R8G8B8, so only 32 bit modes count.
+bool modeOffered(int width, int height) {
+    DEVMODEA mode = {};
+    mode.dmSize = sizeof(mode);
+    for (DWORD i = 0; EnumDisplaySettingsA(nullptr, i, &mode); ++i) {
+        if (static_cast<int>(mode.dmPelsWidth) == width && static_cast<int>(mode.dmPelsHeight) == height &&
+            mode.dmBitsPerPel == 32) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Menus and the fifth list entry both use this size, a mode the display lacks would keep the game from
+// starting. Order: INI, desktop, 640x480.
+void chooseSize(int width, int height) {
+    if (width > 0 && height > 0) {
+        if (modeOffered(width, height)) {
+            g_widescreen.width = width;
+            g_widescreen.height = height;
+            return;
+        }
+        core::log::write("Size %dx%d from the INI is not offered by the display, using the desktop size", width, height);
+    }
+    // Beim Laden des Plugins hat das Spiel die Anzeige noch nicht umgestellt: das ist der Desktop.
+    g_widescreen.width = GetSystemMetrics(SM_CXSCREEN);
+    g_widescreen.height = GetSystemMetrics(SM_CYSCREEN);
+    if (!modeOffered(g_widescreen.width, g_widescreen.height)) {
+        core::log::write("Desktop size %dx%d is not offered in 32 bit, using 640x480", g_widescreen.width,
+                         g_widescreen.height);
+        g_widescreen.width = 640;
+        g_widescreen.height = 480;
+    }
+}
+
 void start() {
     core::log::open();
     core::log::write("xp-gamefixes nfsu.asi, Commit %s", GAMEFIXES_COMMIT);
@@ -203,13 +238,7 @@ void start() {
         core::log::write("Widescreen: per INI aus (INI %s)", ini.exists() ? "gefunden" : "fehlt");
         return;
     }
-    g_widescreen.width = ini.getInt("Widescreen", "Width", 0);
-    g_widescreen.height = ini.getInt("Widescreen", "Height", 0);
-    if (g_widescreen.width <= 0 || g_widescreen.height <= 0) {
-        // Beim Laden des Plugins hat das Spiel die Anzeige noch nicht umgestellt: das ist der Desktop.
-        g_widescreen.width = GetSystemMetrics(SM_CXSCREEN);
-        g_widescreen.height = GetSystemMetrics(SM_CYSCREEN);
-    }
+    chooseSize(ini.getInt("Widescreen", "Width", 0), ini.getInt("Widescreen", "Height", 0));
     g_widescreen.fov = ini.getBool("Widescreen", "FOV", true);
     g_widescreen.hud = ini.getBool("Widescreen", "HUD", true);
     g_widescreen.clipMenu = ini.getBool("Widescreen", "ClipMenu", true);
